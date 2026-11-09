@@ -21,6 +21,8 @@ local OrcaHub = loadstring(game:HttpGet("https://raw.githubusercontent.com/donhu
 **Look and feel**
 - Ocean-blue gradient accent, soft shadow, Lucide icons, and seven themes (Orca, Abyss, Reef, Coral, Midnight, Sakura, Light)
 - **Window styles**: Default, Glass (see-through with the game blurred behind it), Sharp corners and Soft corners
+- **Animated background effects**: falling petals (with a blossom in the corner), snow, twinkling stars or rising bubbles, plus a soft accent glow at the top of the window
+- **Looks**: one-click presets that set theme, style and effect together (Ocean, Blossom, Night, Frost, Clean)
 - Animations throughout: spring window open, sliding tab highlight, page fades, springy toggles, ripple buttons, sliding popups and notifications
 - Highlight on the row under the mouse, tooltips (`Tooltip = "..."`) and a "No results" state for search
 
@@ -53,6 +55,9 @@ local OrcaHub = loadstring(game:HttpGet("https://raw.githubusercontent.com/donhu
 - **Locked elements** (e.g. "Premium") that explain themselves when clicked
 - **Keybinds and colour pickers attached to a toggle**, on the same row
 - **Search across all tabs**, with match counts on each tab. Press **Ctrl+F** to jump to the search box
+- **Command palette (Ctrl+K)**: type any option's name to flip a toggle, run a button or jump straight to it
+- **Three sub-tab layouts**: a segmented bar, pill buttons, or nested under the tab in the sidebar
+- **Compact dropdowns** (name on the left, value button on the right) and optional small-caps section titles
 - **Floating panels** (e.g. a Target Info card), a **watermark** (FPS, ping, time) and a **keybind list**
 - Notifications (Info, Success, Warning, Error) with optional buttons, confirm dialogs, an optional **key system**
 - A **loading screen** with a spinning ring around the logo, step-by-step status, a shimmering progress bar and percentage, which then morphs into the window
@@ -109,10 +114,12 @@ See [`Example.lua`](Example.lua) for a full demo.
 
 | Method | Options |
 | --- | --- |
-| `OrcaHub:CreateWindow(opts)` | `Title`, `Subtitle`, `Icon`, `Footer`, `Size` (Vector2/UDim2), `ToggleKey`, `Theme`, `Compact`, `SectionsCollapsed`, `Accordion`, `ToggleButton`, `Loading` (true or `{ Title, Steps, Duration, Done }`), `ShowProfile`, `Folder`, `ConfigKey` |
+| `OrcaHub:CreateWindow(opts)` | `Title`, `Subtitle`, `Icon`, `Footer`, `Size` (Vector2/UDim2), `ToggleKey`, `Theme`, `Preset`, `Effect`, `SubTabStyle` (`"Segmented"`, `"Pills"`, `"Sidebar"`), `HeaderStyle` (`"Default"`, `"Caps"`), `Compact`, `SectionsCollapsed`, `Accordion`, `ToggleButton`, `Loading` (true or `{ Title, Steps, Duration, Done }`), `ShowProfile`, `Folder`, `ConfigKey` |
+| `Window:SetEffect(name)` | `"None"`, `"Petals"`, `"Snow"`, `"Stars"` or `"Bubbles"` |
+| `Window:OpenPalette()` | Opens the command palette (also Ctrl+K) |
 | `Window:SetLoadingStatus(text, progress)` | Report real progress (0-1) while the loading screen is showing |
 | `Window:SetSize(Vector2, animate)` / `Window:ToggleMaximize()` / `Window:SetAutoSize()` | |
-| `Window:Tab(opts)` | `Name`, `Icon`, `Description`, `Badge`, `Build` (function that fills the tab the first time it opens) |
+| `Window:Tab(opts)` | `Name`, `Icon`, `Description`, `Badge`, `SubTabStyle`, `Build` (function that fills the tab the first time it opens) |
 | `Window:SetTitle(text)` / `Window:SetSubtitle(text)` | |
 | `Window:ToggleFavourite(element)` | Stars or un-stars an element from code |
 | `Window:Divider(text)` | Group label in the sidebar |
@@ -159,7 +166,7 @@ Every element accepts `Tooltip = "..."` to show an info icon with an explanation
 | `Section:Code(text)` | Monospace block with a copy button | `:SetText(text)` |
 | `Section:Image(opts)` | `Image` (asset id or Lucide name), `Height`, `ScaleType`, `Caption` | `:SetImage(img)` |
 | `Section:Slider(opts)` | `Name`, `Min`, `Max`, `Default`, `Increment`, `Suffix`, `OnRelease`, `Flag`, `Callback(number)` | `:Set(v)`, `:Get()` |
-| `Section:Dropdown(opts)` | `Name`, `Options`, `Default`, `Multi`, `Searchable`, `Flag`, `Callback(value)` | `:Set(v)`, `:Get()`, `:Refresh(options, keepSelection)` |
+| `Section:Dropdown(opts)` | `Name`, `Options`, `Default`, `Multi`, `Searchable`, `Compact`, `Flag`, `Callback(value)` | `:Set(v)`, `:Get()`, `:Refresh(options, keepSelection)` |
 | `Section:Input(opts)` | `Name`, `Icon`, `Default`, `Placeholder`, `Numeric`, `Flag`, `Callback(text, enterPressed)` | `:Set(v)`, `:Get()` |
 | `Section:Keybind(opts)` | `Name`, `Default` (KeyCode), `Flag`, `Callback(key)`, `ChangedCallback(key)` | `:Set(key)`, `:Get()` |
 | `Section:Colorpicker(opts)` | `Name`, `Default` (Color3), `Flag`, `Callback(color)` | `:Set(c)`, `:Get()` |
@@ -212,6 +219,8 @@ Files go in `OrcaHub/configs/<PlaceId>/` in the executor workspace.
 ## Theming
 
 ```lua
+OrcaHub:ApplyPreset("Blossom")   -- theme + window style + background effect in one call
+OrcaHub:SetStyle("Glass")        -- "Default", "Glass", "Sharp" or "Soft"
 OrcaHub:SetTheme("Abyss")
 OrcaHub:SetTheme({ Accent = Color3.fromRGB(255, 120, 0), Accent2 = Color3.fromRGB(255, 200, 0) })
 ```
@@ -232,6 +241,12 @@ python3 ../rbx-ui-testkit/rbxtest.py run Example.lua --lib OrcaHub.lua --fuzz --
 
 ## Versions
 
+- **3.0.0**:
+  - Animated background effects (petals, snow, stars, bubbles), an accent glow, and one-click look presets.
+  - Sub-tabs can nest in the sidebar or show as pill buttons.
+  - Command palette (Ctrl+K).
+  - Compact dropdowns and small-caps section titles.
+  - A glow on switched-on toggles and an accent tint on the active tab.
 - **2.3.0**:
   - Favourites, the right-click / long-press option menu with reset to default, and lazily built tabs.
   - Glass, Sharp and Soft window styles, and Midnight, Sakura and Light themes.

@@ -256,4 +256,58 @@ rbx.clickText("Confirm")
 rbx.wait(0.4)
 expect(confirmed, "confirming runs the callback")
 
+-- new in 3.0: background effects, presets, sub-tab styles, compact dropdown, command palette
+for _, effect in ipairs(OrcaHub.Effects) do
+	Window:SetEffect(effect)
+	rbx.wait(0.3)
+end
+expect(Window.Effect == "Bubbles", "background effects switch")
+OrcaHub:ApplyPreset("Blossom")
+rbx.wait(0.5)
+expect(OrcaHub.ThemeName == "Sakura" and OrcaHub.StyleName == "Glass" and Window.Effect == "Petals", "preset sets theme, style and effect")
+OrcaHub:ApplyPreset("Clean")
+rbx.wait(0.5)
+expect(Window.Effect == "None" and OrcaHub.StyleName == "Default", "Clean preset turns effects off")
+
+local Tree = Window:Tab({ Name = "Tree", Icon = "layers", SubTabStyle = "Sidebar" })
+local World = Tree:SubTab({ Name = "World Page" })
+local Extras = Tree:SubTab({ Name = "Extras Page" })
+World:Section({ Name = "Sky", Collapsed = false }):Dropdown({ Name = "Sky Type", Options = { "Nebula", "Clear" }, Default = "Nebula", Compact = true, Flag = "Sky" })
+Extras:Section({ Name = "Move", Collapsed = false }):Toggle({ Name = "Noclip Thing", Flag = "Noclip" })
+Tree:Select()
+rbx.wait(0.5)
+if not Window.Compact and not Window.NavMode then
+	expect(Extras.SideItem.Visible == true, "sidebar sub-items show under the open tab")
+	rbx.click(Extras.SideItem)
+	rbx.wait(0.4)
+	expect(rbx.find("Noclip Thing", { visible = true }) ~= nil, "clicking a sidebar sub-item opens its page")
+	Main:Select()
+	rbx.wait(0.4)
+	expect(Extras.SideItem.Visible == false, "sidebar sub-items hide when another tab is open")
+else
+	Extras:Select()
+	rbx.wait(0.4)
+	expect(rbx.find("Noclip Thing", { visible = true }) ~= nil, "compact layouts fall back to the sub-tab bar")
+end
+local Pills = Window:Tab({ Name = "Pills", SubTabStyle = "Pills" })
+local P1 = Pills:SubTab({ Name = "Features" })
+local P2 = Pills:SubTab({ Name = "Movement" })
+P2:Section({ Name = "M", Collapsed = false }):Label("pill page two")
+Pills:Select()
+rbx.wait(0.4)
+rbx.clickText("Movement")
+rbx.wait(0.4)
+expect(rbx.find("pill page two", { visible = true }) ~= nil, "pill sub-tabs switch pages")
+
+-- command palette
+Window:OpenPalette()
+rbx.wait(0.3)
+expect(Window._palette ~= nil, "command palette opens")
+Window._palette.Box.Text = "noclip"
+rbx.wait(0.2)
+expect(rbx.find("Tree / Extras Page / Move", { visible = true }) ~= nil, "palette shows where a result lives")
+rbx.typeText(Window._palette.Box, "noclip", true)
+rbx.wait(0.4)
+expect(OrcaHub.Flags.Noclip == true and Window._palette == nil, "Enter runs the first palette result and closes it")
+
 rbx.expectNoErrors("feature tests ran without errors")

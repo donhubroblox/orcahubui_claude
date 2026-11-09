@@ -19,7 +19,7 @@ local GuiService = Service("GuiService")
 local LocalPlayer = Players.LocalPlayer
 
 local OrcaHub = {
-	Version = "2.3.0",
+	Version = "3.0.0",
 	Flags = {},
 	Options = {},
 	Icons = {},
@@ -230,6 +230,27 @@ OrcaHub.Styles = {
 	Soft = { Corners = 1.45, Glass = false },
 }
 OrcaHub.StyleName = "Default"
+
+OrcaHub.Presets = {
+	Ocean = { Theme = "Orca", Style = "Default", Effect = "Bubbles" },
+	Blossom = { Theme = "Sakura", Style = "Glass", Effect = "Petals" },
+	Night = { Theme = "Midnight", Style = "Sharp", Effect = "Stars" },
+	Frost = { Theme = "Orca", Style = "Glass", Effect = "Snow" },
+	Clean = { Theme = "Orca", Style = "Default", Effect = "None" },
+}
+
+-- one call that sets theme, window style and background effect together
+function OrcaHub:ApplyPreset(name)
+	local preset = self.Presets[name]
+	if not preset then return end
+	local function apply(flag, value, direct)
+		local option = self.Options[flag]
+		if option and option.Set then option:Set(value) else direct(value) end
+	end
+	apply("__OrcaTheme", preset.Theme, function(v) self:SetTheme(v) end)
+	apply("__OrcaStyle", preset.Style, function(v) self:SetStyle(v) end)
+	apply("__OrcaEffect", preset.Effect, function(v) if self.Window then self.Window:SetEffect(v) end end)
+end
 
 function OrcaHub:SetStyle(name)
 	local style = self.Styles[name]
@@ -891,6 +912,8 @@ function OrcaHub:CreateWindow(opts)
 		ToggleKey = opts.ToggleKey or Enum.KeyCode.RightShift,
 		Compact = opts.Compact,
 		Accordion = opts.Accordion == true,
+		SubTabStyle = opts.SubTabStyle or "Segmented",
+		HeaderStyle = opts.HeaderStyle or "Default",
 		SectionsCollapsed = opts.SectionsCollapsed,
 		LayoutPath = self.Folder .. "/layouts/" .. tostring(opts.ConfigKey or game.PlaceId) .. ".json",
 	}
@@ -975,6 +998,122 @@ function OrcaHub:CreateWindow(opts)
 		Parent = holder, Size = UDim2.fromScale(1, 1), ZIndex = 30, BackgroundTransparency = 1,
 		Theme = { BackgroundColor3 = "Background" },
 	}, { corner(12) })
+
+	-- soft accent glow behind the top of the window
+	create("Frame", {
+		Parent = main, ZIndex = 0, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 190),
+		Theme = { BackgroundColor3 = "Accent" },
+	}, { corner(12), create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new(0.87, 1) }) })
+
+	-- animated background effects (petals, snow, stars, bubbles)
+	local EFFECTS = {
+		Petals = { Count = 22, Size = { 5, 10 }, Speed = { 16, 38 }, Drift = 24, Spin = 80, Shape = "petal", Alpha = { 0.3, 0.65 }, Color = function(t) return t.Accent:Lerp(Color3.new(1, 1, 1), 0.25) end },
+		Snow = { Count = 30, Size = { 2, 5 }, Speed = { 14, 34 }, Drift = 12, Shape = "dot", Alpha = { 0.35, 0.75 }, Color = function() return Color3.new(1, 1, 1) end },
+		Stars = { Count = 28, Size = { 1.5, 3 }, Speed = { 0, 0 }, Drift = 0, Shape = "dot", Twinkle = true, Alpha = { 0.2, 0.6 }, Color = function(t) return t.Text end },
+		Bubbles = { Count = 16, Size = { 5, 14 }, Speed = { 12, 30 }, Drift = 10, Shape = "ring", Rise = true, Alpha = { 0.45, 0.8 }, Color = function(t) return t.Accent2 end },
+	}
+	OrcaHub.Effects = { "None", "Petals", "Snow", "Stars", "Bubbles" }
+	local fx = create("Frame", { Parent = main, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20 })
+	local particles, fxConn, fxDecoration = {}, nil, nil
+	Window.Effect = "None"
+
+	local function rnd(a, b) return a + math.random() * (b - a) end
+	local function respawn(p, def, anywhere)
+		local w, h = Window.Size.X, Window.Size.Y
+		p.x = rnd(0, w)
+		p.y = anywhere and rnd(0, h) or (def.Rise and h + 12 or -12)
+		p.speed = rnd(def.Speed[1], def.Speed[2])
+		p.phase, p.sway = rnd(0, 6.28), rnd(0.5, 1.4)
+		p.spin = def.Spin and rnd(-def.Spin, def.Spin) or 0
+		p.rot = def.Spin and rnd(0, 360) or 0
+		p.alpha = rnd(def.Alpha[1], def.Alpha[2])
+		local sz = rnd(def.Size[1], def.Size[2])
+		p.frame.Size = def.Shape == "petal" and UDim2.fromOffset(sz, sz * 1.55) or UDim2.fromOffset(sz, sz)
+		p.frame.Position = UDim2.fromOffset(p.x, p.y)
+		p.frame.Rotation = p.rot
+		if p.stroke then p.stroke.Transparency = p.alpha else p.frame.BackgroundTransparency = p.alpha end
+	end
+
+	local function blossom(parent, cx, cy, r)
+		for i = 0, 4 do
+			local a = math.rad(i * 72 - 90)
+			create("Frame", {
+				Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 0.1,
+				Position = UDim2.fromOffset(cx + math.cos(a) * r * 0.55, cy + math.sin(a) * r * 0.55),
+				Size = UDim2.fromOffset(r * 0.95, r * 0.95),
+				Theme = { BackgroundColor3 = function(t) return t.Accent:Lerp(Color3.new(1, 1, 1), 0.5) end },
+			}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+		end
+		create("Frame", {
+			Parent = parent, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(cx, cy),
+			Size = UDim2.fromOffset(r * 0.5, r * 0.5), BackgroundColor3 = rgb(255, 221, 138), ZIndex = 2,
+		}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	end
+
+	function Window:SetEffect(name)
+		local def = EFFECTS[name]
+		if fxConn then fxConn:Disconnect() end
+		fxConn = nil
+		for _, p in ipairs(particles) do p.frame:Destroy() end
+		particles = {}
+		if fxDecoration then fxDecoration:Destroy() end
+		fxDecoration = nil
+		self.Effect = def and name or "None"
+		if not def then return end
+
+		local count = MOBILE and math.ceil(def.Count / 2) or def.Count
+		for _ = 1, count do
+			local frame = create("Frame", {
+				Parent = fx, AnchorPoint = Vector2.new(0.5, 0.5), BorderSizePixel = 0,
+				BackgroundColor3 = def.Color(T()), BackgroundTransparency = def.Shape == "ring" and 1 or 0.5,
+			}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			local p = { frame = frame }
+			if def.Shape == "ring" then
+				p.stroke = create("UIStroke", { Parent = frame, Thickness = 1.2, Color = def.Color(T()) })
+			end
+			respawn(p, def, true)
+			table.insert(particles, p)
+		end
+		if name == "Petals" then
+			fxDecoration = create("Frame", {
+				Parent = fx, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -4, 0, 2), Size = UDim2.fromOffset(96, 60), ZIndex = 2,
+			})
+			blossom(fxDecoration, 66, 18, 13)
+			blossom(fxDecoration, 42, 30, 9)
+			blossom(fxDecoration, 84, 36, 8)
+		end
+
+		fxConn = track(RunService.Heartbeat:Connect(function(dt)
+			if not Window.Visible then return end
+			dt = math.min(dt, 0.1)
+			local h = Window.Size.Y
+			local now = os.clock()
+			for _, p in ipairs(particles) do
+				if def.Twinkle then
+					p.frame.BackgroundTransparency = p.alpha + (1 - p.alpha) * (0.5 + 0.5 * math.sin(now * p.sway * 2 + p.phase))
+				else
+					p.y = p.y + p.speed * dt * (def.Rise and -1 or 1)
+					p.x = p.x + math.sin(now * p.sway + p.phase) * def.Drift * dt
+					p.rot = p.rot + p.spin * dt
+					if (not def.Rise and p.y > h + 14) or (def.Rise and p.y < -14) then
+						respawn(p, def, false)
+					else
+						p.frame.Position = UDim2.fromOffset(p.x, p.y)
+						p.frame.Rotation = p.rot
+					end
+				end
+			end
+		end))
+	end
+	table.insert(Refreshers, function()
+		local def = EFFECTS[Window.Effect]
+		if not def then return end
+		for _, p in ipairs(particles) do
+			p.frame.BackgroundColor3 = def.Color(T())
+			if p.stroke then p.stroke.Color = def.Color(T()) end
+		end
+	end)
 
 	-- overlay for popups, dialogs and tooltips
 	local overlay = create("Frame", { Parent = main, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 40 })
@@ -1084,6 +1223,9 @@ function OrcaHub:CreateWindow(opts)
 		Parent = tabArea, Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, TAB_H),
 		Visible = false, Theme = { BackgroundColor3 = "Element" },
 	}, { corner(8), stroke("Stroke") })
+	create("Frame", {
+		Parent = pill, Size = UDim2.fromScale(1, 1), Theme = { BackgroundColor3 = "Accent" },
+	}, { corner(8), create("UIGradient", { Transparency = NumberSequence.new(0.8, 1) }) })
 	local pillBar = create("Frame", {
 		Parent = pill, BackgroundColor3 = Color3.new(1, 1, 1),
 		AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 0, 0.5, 0), Size = UDim2.fromOffset(3, 18),
@@ -1597,7 +1739,16 @@ function OrcaHub:CreateWindow(opts)
 			if input.UserInputType == Enum.UserInputType.Keyboard then Window._capturing(input.KeyCode) end
 			return
 		end
+		if Window._palette and input.KeyCode == Enum.KeyCode.Escape then
+			Window._palette.Close()
+			return
+		end
 		if processed or input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+		if input.KeyCode == Enum.KeyCode.K and Window.Visible
+			and (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
+			Window:OpenPalette()
+			return
+		end
 		if input.KeyCode == Enum.KeyCode.F and Window.Visible
 			and (UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) or UserInputService:IsKeyDown(Enum.KeyCode.RightControl)) then
 			Window:_focusSearch()
@@ -1741,7 +1892,10 @@ function OrcaHub:CreateWindow(opts)
 			set(lbl, { TextTransparency = v and 1 or 0 }, not instant, t * 0.6)
 		end
 		task.delay(t + 0.05, function()
-			for _, tab in ipairs(self.Tabs) do tab:_relayout(false) end
+			for _, tab in ipairs(self.Tabs) do
+				tab:_subLayout()
+				tab:_relayout(false)
+			end
 			self:_moveIndicator(false)
 		end)
 	end
@@ -1788,14 +1942,17 @@ function OrcaHub:CreateWindow(opts)
 		pageTitle.Position = UDim2.fromOffset(nav and 14 or 52, pageTitle.Position.Y.Offset)
 		pageDesc.Position = UDim2.fromOffset(nav and 14 or 52, 31)
 		for _, row in ipairs(self._dividerRows) do row.Visible = not nav end
-		for _, tab in ipairs(self.Tabs) do tab:_setNav(nav) end
+		for _, tab in ipairs(self.Tabs) do
+			tab:_setNav(nav)
+			tab:_subLayout()
+		end
 		task.defer(function() self:_moveIndicator(false) end)
 	end
 	Window:_applyNav()
 
 	local orderCounter = 0
 	local function nextOrder()
-		orderCounter = orderCounter + 1
+		orderCounter = orderCounter + 100
 		return orderCounter
 	end
 
@@ -2045,6 +2202,137 @@ function OrcaHub:CreateWindow(opts)
 			end)
 		end
 		self:_openPopup({ Close = function() frame:Destroy() end })
+	end
+
+	-- command palette: find any option by name, then toggle it, run it or jump to it
+	function Window:OpenPalette()
+		if self._palette then return end
+		self:_closePopup()
+		for _, tab in ipairs(self.Tabs) do tab:_ensureBuilt() end
+
+		local entries = {}
+		for _, tab in ipairs(self.Tabs) do
+			if not tab.Hidden then
+				table.insert(entries, { Name = tab.Name, Path = "Tab", Icon = "layout-grid", Hint = "Open", Run = function() tab:Select() end })
+			end
+		end
+		for _, obj in pairs(self.Elements) do
+			local C = obj._container
+			local path = (C.Tab and C.Tab.Name or "") .. (C.Sub and (" / " .. C.Sub.Name) or "") .. " / " .. obj.Section.Name
+			local entry = { Name = obj.Name, Path = path, Icon = "arrow-right", Hint = "Go to", Run = function() self:_jumpTo(obj) end }
+			if not obj.Locked then
+				if obj.Type == "Toggle" then
+					entry.Icon, entry.Hint = "toggle-left", "Toggle"
+					entry.Run = function()
+						obj:Set(not obj:Get())
+						OrcaHub:Notify({ Title = obj.Name, Content = obj:Get() and "Turned on" or "Turned off", Duration = 2 })
+					end
+				elseif obj.Type == "Button" then
+					entry.Icon, entry.Hint = "mouse-pointer-click", "Run"
+					entry.Run = function() obj:Fire() end
+				end
+			end
+			table.insert(entries, entry)
+		end
+		table.sort(entries, function(a, b) return a.Name < b.Name end)
+
+		local backdrop = create("TextButton", {
+			Parent = overlay, Text = "", AutoButtonColor = false, ZIndex = 6,
+			BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1),
+		})
+		local width = math.min(440, main.AbsoluteSize.X / self.Scale - 32)
+		local card = create("Frame", {
+			Parent = backdrop, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, MOBILE and 16 or 54),
+			Size = UDim2.fromOffset(width, 0), AutomaticSize = Enum.AutomaticSize.Y, Theme = { BackgroundColor3 = "Section" },
+		}, { corner(12), stroke("StrokeLight") })
+		local cardScale = create("UIScale", { Parent = card, Scale = 0.94 })
+		create("UIListLayout", { Parent = card, SortOrder = Enum.SortOrder.LayoutOrder })
+		local head = create("Frame", { Parent = card, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), LayoutOrder = 1 })
+		Icon("search", 15, "Accent", { Parent = head, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0) })
+		local box = text({
+			Class = "TextBox", Parent = head, Text = "", PlaceholderText = "Type to find any option...", ClearTextOnFocus = false,
+			TextSize = 14, Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -52, 1, 0),
+			Theme = { TextColor3 = "Text", PlaceholderColor3 = "DimText" },
+		})
+		create("Frame", {
+			Parent = head, BorderSizePixel = 0, Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
+			Theme = { BackgroundColor3 = "Stroke" },
+		})
+		local results = create("Frame", {
+			Parent = card, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 2,
+		}, {
+			create("UIListLayout", { Padding = UDim.new(0, 2), SortOrder = Enum.SortOrder.LayoutOrder }),
+			padding(6, 6, 6, 6),
+		})
+		text({
+			Parent = card, Text = MOBILE and "Tap a result" or "Enter runs the first result  -  Esc closes", TextSize = 11, LayoutOrder = 3,
+			TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.new(1, 0, 0, 26), Theme = { TextColor3 = "DimText" },
+		})
+
+		local closed = false
+		local function close()
+			if closed then return end
+			closed = true
+			self._palette = nil
+			backdrop:Destroy()
+		end
+		local function run(entry)
+			close()
+			safeCall(entry.Run)
+		end
+
+		local first
+		local function render()
+			for _, c in ipairs(results:GetChildren()) do
+				if c:IsA("GuiObject") then c:Destroy() end
+			end
+			first = nil
+			local q = string.lower(box.Text)
+			local n = 0
+			for _, e in ipairs(entries) do
+				if n >= 7 then break end
+				if q == "" or string.find(string.lower(e.Name .. " " .. e.Path), q, 1, true) then
+					n = n + 1
+					if n == 1 then first = e end
+					local b = create("TextButton", {
+						Parent = results, Text = "", AutoButtonColor = false, LayoutOrder = n,
+						BackgroundTransparency = n == 1 and 0 or 1, Size = UDim2.new(1, 0, 0, 36),
+						Theme = { BackgroundColor3 = "Element" },
+					}, { corner(7) })
+					Icon(e.Icon, 14, "SubText", { Parent = b, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0) })
+					text({ Parent = b, Text = e.Name, Weight = "Medium", Position = UDim2.fromOffset(34, 3), Size = UDim2.new(1, -110, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
+					text({
+						Parent = b, Text = e.Path, TextSize = 11, Position = UDim2.fromOffset(34, 19), Size = UDim2.new(1, -110, 0, 14),
+						TextTruncate = Enum.TextTruncate.AtEnd, Theme = { TextColor3 = "DimText" },
+					})
+					text({
+						Parent = b, Text = e.Hint, TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right,
+						AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 0), Size = UDim2.new(0, 60, 1, 0),
+						Theme = { TextColor3 = "Accent" },
+					})
+					b.MouseEnter:Connect(function() tween(b, { BackgroundTransparency = 0 }, 0.1) end)
+					b.MouseLeave:Connect(function() tween(b, { BackgroundTransparency = n == 1 and 0 or 1 }, 0.15) end)
+					b.MouseButton1Click:Connect(function() run(e) end)
+				end
+			end
+			if n == 0 then
+				text({
+					Parent = results, Text = "Nothing matches \"" .. box.Text .. "\"", TextXAlignment = Enum.TextXAlignment.Center,
+					Size = UDim2.new(1, 0, 0, 40), Theme = { TextColor3 = "DimText" },
+				})
+			end
+		end
+		box:GetPropertyChangedSignal("Text"):Connect(render)
+		box.FocusLost:Connect(function(enter)
+			if enter and first and not closed then run(first) end
+		end)
+		backdrop.MouseButton1Click:Connect(close)
+		render()
+
+		self._palette = { Close = close, Box = box, Entries = entries }
+		tween(backdrop, { BackgroundTransparency = 0.5 }, 0.2)
+		tween(cardScale, { Scale = 1 }, 0.3, Enum.EasingStyle.Back)
+		box:CaptureFocus()
 	end
 
 	local function attachContext(row, obj)
@@ -2300,12 +2588,14 @@ function OrcaHub:CreateWindow(opts)
 				Icon(so.Icon, 15, "Accent", { Parent = header, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 26, 0.5, 0) })
 				titleX = 48
 			end
+			local caps = Window.HeaderStyle == "Caps"
 			local sectionTitle = text({
-				Parent = header, Text = Section.Name, Weight = "SemiBold", TextSize = 13,
+				Parent = header, Text = caps and string.upper(Section.Name) or Section.Name, Weight = caps and "Bold" or "SemiBold",
+				TextSize = caps and 11 or 13,
 				Position = UDim2.fromOffset(titleX, 0), Size = UDim2.new(1, -titleX - 74, 1, 0),
-				TextTruncate = Enum.TextTruncate.AtEnd,
+				TextTruncate = Enum.TextTruncate.AtEnd, Theme = { TextColor3 = caps and "SubText" or "Text" },
 			})
-			function Section:SetTitle(t) sectionTitle.Text = t end
+			function Section:SetTitle(t) sectionTitle.Text = caps and string.upper(t) or t end
 			local countBadge = text({
 				Parent = header, Text = "", TextSize = 11, Weight = "Medium", TextXAlignment = Enum.TextXAlignment.Center,
 				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -36, 0.5, 0), Size = UDim2.fromOffset(0, 18),
@@ -2320,7 +2610,7 @@ function OrcaHub:CreateWindow(opts)
 			})
 			local headerLine = create("Frame", {
 				Parent = header, BorderSizePixel = 0, Position = UDim2.new(0, 0, 1, -1), Size = UDim2.new(1, 0, 0, 1),
-				BackgroundTransparency = Section.Collapsed and 1 or 0, Theme = { BackgroundColor3 = "Stroke" },
+				BackgroundTransparency = (caps or Section.Collapsed) and 1 or 0, Theme = { BackgroundColor3 = "Stroke" },
 			})
 
 			local body = create("Frame", {
@@ -2360,7 +2650,7 @@ function OrcaHub:CreateWindow(opts)
 				if Section.Collapsed == v then return end
 				Section.Collapsed = v
 				tween(chevron, { Rotation = v and -90 or 0 }, 0.3)
-				tween(headerLine, { BackgroundTransparency = v and 1 or 0 }, 0.2)
+				tween(headerLine, { BackgroundTransparency = (caps or v) and 1 or 0 }, 0.2)
 				Section:_resize(true)
 				if not v and Window.Accordion then
 					for _, other in ipairs(C.Sections) do
@@ -3438,7 +3728,15 @@ function OrcaHub:CreateWindow(opts)
 					Parent = row, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, 0, 0.5, 0),
 					Size = UDim2.fromOffset(switchW, checkbox and 20 or 22), Theme = { BackgroundColor3 = "ToggleOff" },
 				}, { corner(checkbox and 6 or 11) })
-				if checkbox then stroke("StrokeLight").Parent = switch end
+				local glow
+				if checkbox then
+					stroke("StrokeLight").Parent = switch
+				else
+					glow = create("UIStroke", {
+						Parent = switch, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Thickness = 3, Transparency = 1,
+						Theme = { Color = "Accent" },
+					})
+				end
 				local fill = create("Frame", {
 					Parent = switch, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 1,
 				}, { corner(checkbox and 6 or 11), accentGradient(checkbox and 45 or 0) })
@@ -3472,6 +3770,7 @@ function OrcaHub:CreateWindow(opts)
 				local obj = {}
 				local function render(animate)
 					set(fill, { BackgroundTransparency = state and 0 or 1 }, animate, 0.25)
+					if glow then set(glow, { Transparency = state and 0.72 or 1 }, animate, 0.3) end
 					if checkbox then
 						set(check, { ImageTransparency = state and 0 or 1 }, animate, 0.2)
 						set(checkScale, { Scale = state and 1 or 0.6 }, animate, 0.35, Enum.EasingStyle.Back)
@@ -3669,13 +3968,20 @@ function OrcaHub:CreateWindow(opts)
 					selected = o.Default
 				end
 
-				local row = newRow(BOX_H + 22)
-				titleBlock(row, o.Name or "Dropdown", nil, 0, 0, o.Tooltip)
+				local compact = o.Compact == true
+				local row = newRow(compact and ROW_H or (BOX_H + 22))
+				if compact then
+					titleBlock(row, o.Name or "Dropdown", nil, 138, nil, o.Tooltip)
+				else
+					titleBlock(row, o.Name or "Dropdown", nil, 0, 0, o.Tooltip)
+				end
 				local head = create("TextButton", {
 					Parent = row, Text = "", AutoButtonColor = false,
-					AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, BOX_H),
+					AnchorPoint = compact and Vector2.new(1, 0.5) or Vector2.new(0, 1),
+					Position = compact and UDim2.new(1, 0, 0.5, 0) or UDim2.fromScale(0, 1),
+					Size = compact and UDim2.fromOffset(128, 26) or UDim2.new(1, 0, 0, BOX_H),
 					Theme = { BackgroundColor3 = "Element" },
-				}, { corner(8) })
+				}, { corner(compact and 7 or 8) })
 				local headStroke = stroke("Stroke")
 				headStroke.Parent = head
 				local valueLbl = text({
@@ -3715,7 +4021,7 @@ function OrcaHub:CreateWindow(opts)
 					local searchable = o.Searchable or #options > 7
 					local searchH = searchable and (BOX_H + 6) or 0
 					local listH = math.min(math.max(#options, 1), 6) * (ITEM_H + 2) + 8
-					local width = head.AbsoluteSize.X / Window.Scale
+					local width = math.max(head.AbsoluteSize.X / Window.Scale, compact and 176 or 0)
 					local frame, closeFrame, reposition = popupAt(head, width, listH + searchH)
 					tween(chevron, { Rotation = 180 }, 0.25)
 					tween(headStroke, { Color = T().Accent }, 0.2)
@@ -3909,11 +4215,13 @@ function OrcaHub:CreateWindow(opts)
 			Window = Window,
 		}
 
+		local tabOrder = o._order or nextOrder()
 		local btn = create("TextButton", {
 			Parent = tabList, Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
-			Size = UDim2.new(1, 0, 0, TAB_H), LayoutOrder = o._order or nextOrder(),
+			Size = UDim2.new(1, 0, 0, TAB_H), LayoutOrder = tabOrder,
 		})
 		Tab.Button = btn
+		function Tab:_subLayout() end
 		Tab.Built = o.Build == nil
 		function Tab:_ensureBuilt()
 			if Tab.Built then return end
@@ -4040,7 +4348,9 @@ function OrcaHub:CreateWindow(opts)
 			if prev then
 				prev:_render(false)
 				prev.Page.Visible = false
+				prev:_subLayout()
 			end
+			Tab:_subLayout()
 			renderTab(true, true)
 			pageTitle.Text = Tab.Name
 			pageDesc.Text = Tab.Description
@@ -4095,16 +4405,37 @@ function OrcaHub:CreateWindow(opts)
 
 		---------------------------------------------------- sub-tabs
 
+		local subStyle = o.SubTabStyle or Window.SubTabStyle
+		local pills = subStyle == "Pills"
 		local subBar, subPill, subList
+
+		local function subMode()
+			local inSidebar = subStyle == "Sidebar" and not Window.Compact and not Window.NavMode
+			return inSidebar and 0 or (SUBTAB_H + 14), inSidebar
+		end
+
+		function Tab:_subLayout()
+			if not subBar then return end
+			local top, inSidebar = subMode()
+			subBar.Visible = not inSidebar
+			for _, st in ipairs(Tab.SubTabs) do
+				st.Page.Position = UDim2.fromOffset(0, top)
+				st.Page.Size = UDim2.new(1, 0, 1, -top)
+				if st.SideItem then st.SideItem.Visible = inSidebar and Window.CurrentTab == Tab and not Tab.Hidden end
+			end
+			task.defer(function() Window:_moveIndicator(false) end)
+		end
+
 		local function ensureSubBar()
 			if subBar then return end
 			mainPage.Visible = false
 			subBar = create("Frame", {
 				Parent = tabPage, Position = UDim2.fromOffset(PAD, 10), Size = UDim2.new(1, -PAD * 2, 0, SUBTAB_H),
-				Theme = { BackgroundColor3 = "Sidebar" },
-			}, { corner(9), stroke("Stroke") })
+				BackgroundTransparency = pills and 1 or 0, Theme = { BackgroundColor3 = "Sidebar" },
+			}, { corner(9) })
+			if not pills then stroke("Stroke").Parent = subBar end
 			subPill = create("Frame", {
-				Parent = subBar, Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6),
+				Parent = subBar, Position = UDim2.fromOffset(3, 3), Size = UDim2.new(0, 0, 1, -6), Visible = not pills,
 				Theme = { BackgroundColor3 = "Element" },
 			}, { corner(7), stroke("StrokeLight") })
 			create("Frame", {
@@ -4114,12 +4445,16 @@ function OrcaHub:CreateWindow(opts)
 			subList = create("Frame", {
 				Parent = subBar, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2,
 			}, {
-				create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder }),
-				padding(3, 3, 3, 3),
+				create("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder,
+					VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, pills and 6 or 0),
+				}),
+				padding(pills and 0 or 3, pills and 0 or 3, pills and 0 or 3, pills and 0 or 3),
 			})
 		end
 
 		local function movePill(animate)
+			if pills then return end
 			local active
 			for i, st in ipairs(Tab.SubTabs) do
 				if st.Container == Tab.ActiveContainer then active = i end
@@ -4139,6 +4474,15 @@ function OrcaHub:CreateWindow(opts)
 				Theme = false, TextColor3 = T().SubText,
 			})
 			Sub.Button = b
+			if pills then
+				b.Size = UDim2.fromOffset(0, SUBTAB_H - 6)
+				b.AutomaticSize = Enum.AutomaticSize.X
+				b.BackgroundTransparency = 0
+				applyTheme(b, { BackgroundColor3 = "Element" })
+				create("UICorner", { Parent = b, CornerRadius = UDim.new(1, 0) })
+				padding(0, 14, 0, 14).Parent = b
+				Sub.Stroke = create("UIStroke", { Parent = b, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = T().Stroke })
+			end
 			local subBadge = text({
 				Parent = b, Text = "", TextSize = 10, Weight = "Bold", TextXAlignment = Enum.TextXAlignment.Center,
 				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -6, 0.5, 0), Size = UDim2.fromOffset(0, 14),
@@ -4149,10 +4493,11 @@ function OrcaHub:CreateWindow(opts)
 			padding(0, 4, 0, 4).Parent = subBadge
 			accentGradient(0).Parent = subBadge
 
-			local subPage = makePage(tabPage, SUBTAB_H + 14)
+			local top = subMode()
+			local subPage = makePage(tabPage, top)
 			subPage.Visible = false
 			local container = Container(subPage, Tab.Name .. "/" .. Sub.Name, function(n)
-				subBadge.Visible = n ~= nil and n > 0
+				subBadge.Visible = n ~= nil and n > 0 and not pills
 				subBadge.Text = tostring(n or "")
 				set(b, { TextTransparency = (n ~= nil and n == 0) and 0.6 or 0 }, true, 0.15)
 			end)
@@ -4162,34 +4507,75 @@ function OrcaHub:CreateWindow(opts)
 			container.Sub = Sub
 			table.insert(Tab.Containers, container)
 			table.insert(Tab.SubTabs, Sub)
-			for _, st in ipairs(Tab.SubTabs) do
-				st.Button.Size = UDim2.new(1 / #Tab.SubTabs, 0, 1, 0)
+			if not pills then
+				for _, st in ipairs(Tab.SubTabs) do
+					st.Button.Size = UDim2.new(1 / #Tab.SubTabs, 0, 1, 0)
+				end
 			end
 
-			function Sub:Select()
-				for _, other in ipairs(Tab.SubTabs) do
-					other.Page.Visible = other == Sub
-					tween(other.Button, { TextColor3 = other == Sub and T().Text or T().SubText }, 0.2)
+			-- nested entry under the tab in the sidebar
+			local sideLabel, sideDot
+			if subStyle == "Sidebar" then
+				local item = create("TextButton", {
+					Parent = tabList, Text = "", AutoButtonColor = false, BackgroundTransparency = 1, Visible = false,
+					Size = UDim2.new(1, 0, 0, MOBILE and 34 or 30), LayoutOrder = tabOrder + #Tab.SubTabs,
+					Theme = { BackgroundColor3 = "Element" },
+				}, { corner(7) })
+				create("Frame", {
+					Parent = item, BorderSizePixel = 0, Position = UDim2.fromOffset(21, 0), Size = UDim2.new(0, 1, 1, 0),
+					Theme = { BackgroundColor3 = "Stroke" },
+				})
+				sideDot = create("Frame", {
+					Parent = item, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0, 21.5, 0.5, 0),
+					Size = UDim2.fromOffset(5, 5), BackgroundTransparency = 1, Theme = { BackgroundColor3 = "Accent" },
+				}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+				sideLabel = text({
+					Parent = item, Text = Sub.Name, TextSize = 12, Position = UDim2.fromOffset(42, 0), Size = UDim2.new(1, -48, 1, 0),
+					Theme = false, TextColor3 = T().SubText, TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+				Sub.SideItem = item
+				item.MouseButton1Click:Connect(function() Sub:Select() end)
+				item.MouseEnter:Connect(function() if Tab.ActiveContainer ~= container then tween(sideLabel, { TextColor3 = T().Text }, 0.15) end end)
+				item.MouseLeave:Connect(function() if Tab.ActiveContainer ~= container then tween(sideLabel, { TextColor3 = T().SubText }, 0.15) end end)
+			end
+
+			local function paint(animate)
+				local active = Tab.ActiveContainer == container
+				set(b, { TextColor3 = active and T().Text or T().SubText }, animate, 0.2)
+				if Sub.Stroke then set(Sub.Stroke, { Color = active and T().Accent or T().Stroke }, animate, 0.2) end
+				if sideLabel then
+					set(sideLabel, { TextColor3 = active and T().Text or T().SubText }, animate, 0.2)
+					set(sideDot, { BackgroundTransparency = active and 0 or 1 }, animate, 0.2)
+					set(Sub.SideItem, { BackgroundTransparency = active and 0.4 or 1 }, animate, 0.2)
 				end
+			end
+			Sub._paint = paint
+			table.insert(Refreshers, function() paint(false) end)
+
+			function Sub:Select()
+				for _, other in ipairs(Tab.SubTabs) do other.Page.Visible = other == Sub end
 				Tab.ActiveContainer = container
+				for _, other in ipairs(Tab.SubTabs) do other._paint(true) end
 				Window:_closePopup()
-				subPage.Position = UDim2.fromOffset(0, SUBTAB_H + 24)
-				tween(subPage, { Position = UDim2.fromOffset(0, SUBTAB_H + 14) }, 0.35)
+				local y = subMode()
+				subPage.Position = UDim2.fromOffset(0, y + 10)
+				tween(subPage, { Position = UDim2.fromOffset(0, y) }, 0.35)
 				container:_layout(false)
 				task.defer(function() movePill(true) end)
 			end
 			b.MouseButton1Click:Connect(function() Sub:Select() end)
 			b.MouseEnter:Connect(function() if Tab.ActiveContainer ~= container then tween(b, { TextColor3 = T().Text }) end end)
 			b.MouseLeave:Connect(function() if Tab.ActiveContainer ~= container then tween(b, { TextColor3 = T().SubText }) end end)
-			table.insert(Refreshers, function() b.TextColor3 = Tab.ActiveContainer == container and T().Text or T().SubText end)
 
 			function Sub:Section(o2) return container:Section(o2) end
 			if #Tab.SubTabs == 1 then
 				subBar:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() movePill(false) end)
 				Sub:Select()
 			else
+				paint(false)
 				task.defer(function() movePill(false) end)
 			end
+			Tab:_subLayout()
 			return Sub
 		end
 
@@ -4453,6 +4839,18 @@ function OrcaHub:CreateWindow(opts)
 				end
 			end,
 		}).NoSave = true
+		local presetNames = {}
+		for name in pairs(OrcaHub.Presets) do table.insert(presetNames, name) end
+		table.sort(presetNames)
+		ui:Dropdown({
+			Name = "Look", Options = presetNames, Compact = true,
+			Tooltip = "One click sets the theme, window style and background effect together.",
+			Callback = function(v) if v then OrcaHub:ApplyPreset(v) end end,
+		}).NoSave = true
+		ui:Dropdown({
+			Name = "Background Effect", Options = OrcaHub.Effects, Default = Window.Effect, Flag = "__OrcaEffect", Compact = true,
+			Callback = function(v) Window:SetEffect(v) end,
+		})
 		ui:Dropdown({
 			Name = "Window Style", Options = { "Default", "Glass", "Sharp", "Soft" }, Default = OrcaHub.StyleName, Flag = "__OrcaStyle",
 			Tooltip = "Glass makes the window see-through and blurs the game behind it.",
@@ -4609,6 +5007,9 @@ function OrcaHub:CreateWindow(opts)
 		self._loadStatus = status
 		self._loadProgress = progress
 	end
+
+	if opts.Effect then Window:SetEffect(opts.Effect) end
+	if opts.Preset then OrcaHub:ApplyPreset(opts.Preset) end
 
 	if opts.Loading then
 		local l = type(opts.Loading) == "table" and opts.Loading or {}

@@ -11,6 +11,8 @@ local Window = OrcaHub:CreateWindow({
 	Icon = "waves",
 	Footer = "discord.gg/orcahub",
 	ToggleKey = Enum.KeyCode.RightShift,
+	SubTabStyle = "Sidebar", -- sub-pages nest under their tab in the sidebar ("Segmented" or "Pills" put them at the top)
+	Effect = "Bubbles",      -- animated background: "None", "Petals", "Snow", "Stars" or "Bubbles"
 	Loading = { Steps = { "Preparing interface", "Loading Grow a Garden", "Applying your settings" } },
 })
 
@@ -105,7 +107,7 @@ SA:Toggle({ Name = "Predict Movement", Flag = "Predict", Tooltip = "Leads the ta
 local Checks = SilentAim:Section({ Name = "Checks", Side = "Right" })
 Checks:Toggle({ Name = "Exclude Friends", Default = true })
 Checks:Toggle({ Name = "Visible Check" })
-Checks:Dropdown({ Name = "Aim Part", Options = { "Head", "Torso", "Random" }, Default = "Head" })
+Checks:Dropdown({ Name = "Aim Part", Options = { "Head", "Torso", "Random" }, Default = "Head", Compact = true })
 
 Aimbot:Section({ Name = "Aimbot", Side = "Left" }):Toggle({ Name = "Aimbot" }):AddKeybind({ Default = Enum.KeyCode.E, Mode = "Hold" })
 
