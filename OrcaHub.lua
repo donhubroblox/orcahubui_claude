@@ -19,7 +19,7 @@ local GuiService = Service("GuiService")
 local LocalPlayer = Players.LocalPlayer
 
 local OrcaHub = {
-	Version = "3.0.0",
+	Version = "3.1.0",
 	Flags = {},
 	Options = {},
 	Icons = {},
@@ -28,6 +28,7 @@ local OrcaHub = {
 	IsMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled,
 	ThemeName = "Orca",
 	_pending = {},
+	History = {},
 }
 
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
@@ -236,6 +237,8 @@ OrcaHub.Presets = {
 	Blossom = { Theme = "Sakura", Style = "Glass", Effect = "Petals" },
 	Night = { Theme = "Midnight", Style = "Sharp", Effect = "Stars" },
 	Frost = { Theme = "Orca", Style = "Glass", Effect = "Snow" },
+	Forest = { Theme = "Reef", Style = "Default", Effect = "Fireflies" },
+	Storm = { Theme = "Midnight", Style = "Glass", Effect = "Rain" },
 	Clean = { Theme = "Orca", Style = "Default", Effect = "None" },
 }
 
@@ -290,6 +293,24 @@ local function accentGradient(rotation)
 		Rotation = rotation or 0,
 		Theme = { Color = function(t) return ColorSequence.new(t.Accent, t.Accent2) end },
 	})
+end
+
+-- A UIGradient tints its parent's own text too, so gradient-filled labels and buttons
+-- keep their text in a child label instead.
+local function liftText(inst)
+	local auto = inst.AutomaticSize ~= Enum.AutomaticSize.None
+	local lbl = Instance.new("TextLabel")
+	lbl.BackgroundTransparency = 1
+	lbl.Text = inst.Text
+	lbl.TextSize = inst.TextSize
+	lbl.FontFace = inst.FontFace
+	lbl.TextColor3 = Color3.new(1, 1, 1)
+	lbl.Size = auto and UDim2.new(0, 0, 1, 0) or UDim2.fromScale(1, 1)
+	lbl.AutomaticSize = auto and Enum.AutomaticSize.X or Enum.AutomaticSize.None
+	lbl.ZIndex = inst.ZIndex
+	lbl.Parent = inst
+	inst.Text = ""
+	return lbl
 end
 
 local function font(weight)
@@ -585,6 +606,9 @@ function OrcaHub:Notify(o)
 	local status = STATUS[o.Type or "Info"] or STATUS.Info
 	local duration = o.Duration or 4
 	notifyCounter = notifyCounter + 1
+	table.insert(self.History, 1, { Title = o.Title or "OrcaHub", Content = o.Content or "", Type = o.Type or "Info", Time = os.time() })
+	while #self.History > 30 do table.remove(self.History) end
+	if window._onNotify then window:_onNotify() end
 
 	local wrapper = create("Frame", {
 		Parent = window.NotifyHolder, BackgroundTransparency = 1,
@@ -634,7 +658,12 @@ function OrcaHub:Notify(o)
 			})
 			corner(6).Parent = btn
 			padding(0, 10, 0, 10).Parent = btn
-			if b.Primary then accentGradient(0).Parent = btn else stroke("StrokeLight").Parent = btn end
+			if b.Primary then
+				accentGradient(0).Parent = btn
+				liftText(btn)
+			else
+				stroke("StrokeLight").Parent = btn
+			end
 			btn.MouseButton1Click:Connect(function()
 				safeCall(b.Callback)
 				task.spawn(function() close() end)
@@ -747,7 +776,12 @@ function OrcaHub:KeySystem(o)
 			TextColor3 = Color3.new(1, 1, 1),
 		})
 		corner(8).Parent = b
-		if primary then accentGradient(0).Parent = b else stroke("StrokeLight").Parent = b end
+		if primary then
+			accentGradient(0).Parent = b
+			liftText(b)
+		else
+			stroke("StrokeLight").Parent = b
+		end
 		return b
 	end
 	local getKey = o.KeyLink and button("Get Key", false, 1)
@@ -1010,10 +1044,13 @@ function OrcaHub:CreateWindow(opts)
 		Petals = { Count = 22, Size = { 5, 10 }, Speed = { 16, 38 }, Drift = 24, Spin = 80, Shape = "petal", Alpha = { 0.3, 0.65 }, Color = function(t) return t.Accent:Lerp(Color3.new(1, 1, 1), 0.25) end },
 		Snow = { Count = 30, Size = { 2, 5 }, Speed = { 14, 34 }, Drift = 12, Shape = "dot", Alpha = { 0.35, 0.75 }, Color = function() return Color3.new(1, 1, 1) end },
 		Stars = { Count = 28, Size = { 1.5, 3 }, Speed = { 0, 0 }, Drift = 0, Shape = "dot", Twinkle = true, Alpha = { 0.2, 0.6 }, Color = function(t) return t.Text end },
-		Bubbles = { Count = 16, Size = { 5, 14 }, Speed = { 12, 30 }, Drift = 10, Shape = "ring", Rise = true, Alpha = { 0.45, 0.8 }, Color = function(t) return t.Accent2 end },
+		Bubbles = { Count = 16, Size = { 5, 14 }, Speed = { 12, 30 }, Drift = 10, Shape = "ring", Rise = true, Alpha = { 0.55, 0.85 }, Color = function(t) return t.Accent2 end },
+		Fireflies = { Count = 18, Size = { 2.5, 4.5 }, Speed = { 6, 16 }, Drift = 0, Shape = "dot", Twinkle = true, Wander = true, Alpha = { 0.1, 0.5 }, Color = function(t) return t.Accent2:Lerp(Color3.new(1, 1, 0.6), 0.4) end },
+		Rain = { Count = 34, Size = { 9, 18 }, Speed = { 260, 420 }, Drift = 0, Shape = "line", Slant = 0.2, Alpha = { 0.6, 0.85 }, Color = function(t) return t.Text end },
 	}
-	OrcaHub.Effects = { "None", "Petals", "Snow", "Stars", "Bubbles" }
-	local fx = create("Frame", { Parent = main, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 20 })
+	OrcaHub.Effects = { "None", "Petals", "Snow", "Stars", "Bubbles", "Fireflies", "Rain" }
+	-- drawn behind the sidebar and sections, so particles only show in the gaps (or through Glass)
+	local fx = create("Frame", { Parent = main, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 0 })
 	local particles, fxConn, fxDecoration = {}, nil, nil
 	Window.Effect = "None"
 
@@ -1028,7 +1065,18 @@ function OrcaHub:CreateWindow(opts)
 		p.rot = def.Spin and rnd(0, 360) or 0
 		p.alpha = rnd(def.Alpha[1], def.Alpha[2])
 		local sz = rnd(def.Size[1], def.Size[2])
-		p.frame.Size = def.Shape == "petal" and UDim2.fromOffset(sz, sz * 1.55) or UDim2.fromOffset(sz, sz)
+		if def.Shape == "petal" then
+			p.frame.Size = UDim2.fromOffset(sz, sz * 1.55)
+		elseif def.Shape == "line" then
+			p.frame.Size = UDim2.fromOffset(1.5, sz)
+			p.rot = -math.deg(math.atan(def.Slant))
+		else
+			p.frame.Size = UDim2.fromOffset(sz, sz)
+		end
+		if def.Wander then
+			local angle = rnd(0, 6.28)
+			p.vx, p.vy = math.cos(angle) * p.speed, math.sin(angle) * p.speed
+		end
 		p.frame.Position = UDim2.fromOffset(p.x, p.y)
 		p.frame.Rotation = p.rot
 		if p.stroke then p.stroke.Transparency = p.alpha else p.frame.BackgroundTransparency = p.alpha end
@@ -1087,18 +1135,28 @@ function OrcaHub:CreateWindow(opts)
 		fxConn = track(RunService.Heartbeat:Connect(function(dt)
 			if not Window.Visible then return end
 			dt = math.min(dt, 0.1)
-			local h = Window.Size.Y
+			local w, h = Window.Size.X, Window.Size.Y
 			local now = os.clock()
 			for _, p in ipairs(particles) do
 				if def.Twinkle then
 					p.frame.BackgroundTransparency = p.alpha + (1 - p.alpha) * (0.5 + 0.5 * math.sin(now * p.sway * 2 + p.phase))
+					if def.Wander then
+						p.x, p.y = p.x + p.vx * dt, p.y + p.vy * dt
+						if p.x < 0 or p.x > w then p.vx = -p.vx end
+						if p.y < 0 or p.y > h then p.vy = -p.vy end
+						p.frame.Position = UDim2.fromOffset(p.x, p.y)
+					end
 				else
 					p.y = p.y + p.speed * dt * (def.Rise and -1 or 1)
-					p.x = p.x + math.sin(now * p.sway + p.phase) * def.Drift * dt
+					p.x = p.x + math.sin(now * p.sway + p.phase) * def.Drift * dt + (def.Slant or 0) * p.speed * dt
 					p.rot = p.rot + p.spin * dt
-					if (not def.Rise and p.y > h + 14) or (def.Rise and p.y < -14) then
+					if (not def.Rise and p.y > h + 20) or (def.Rise and p.y < -20) then
 						respawn(p, def, false)
 					else
+						-- fade in and out near the top and bottom edges
+						local fade = math.clamp(math.min(p.y, h - p.y) / 36, 0, 1)
+						local alpha = 1 - (1 - p.alpha) * fade
+						if p.stroke then p.stroke.Transparency = alpha else p.frame.BackgroundTransparency = alpha end
 						p.frame.Position = UDim2.fromOffset(p.x, p.y)
 						p.frame.Rotation = p.rot
 					end
@@ -1123,11 +1181,17 @@ function OrcaHub:CreateWindow(opts)
 	})
 	Window.Overlay = overlay
 	local activePopup
+	local screenOverlay = create("Frame", { Parent = screen, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 60 })
+	local screenCatcher = create("TextButton", {
+		Parent = screenOverlay, Text = "", AutoButtonColor = false, BackgroundTransparency = 1,
+		Size = UDim2.fromScale(1, 1), Visible = false,
+	})
 	function Window:_closePopup()
 		if activePopup then
 			local p = activePopup
 			activePopup = nil
 			catcher.Visible = false
+			screenCatcher.Visible = false
 			p.Close()
 		end
 	end
@@ -1135,7 +1199,9 @@ function OrcaHub:CreateWindow(opts)
 		self:_closePopup()
 		activePopup = popup
 		catcher.Visible = true
+		screenCatcher.Visible = popup.OnScreen == true
 	end
+	screenCatcher.MouseButton1Click:Connect(function() Window:_closePopup() end)
 	function Window:_repositionPopup()
 		if activePopup and activePopup.Reposition then activePopup.Reposition() end
 	end
@@ -1310,11 +1376,11 @@ function OrcaHub:CreateWindow(opts)
 	local collapseBtn = iconButton("sidebar", UDim2.new(0, 12, 0.5, 0))
 	local pageTitle = text({
 		Parent = topbar, Text = "", Weight = "SemiBold", TextSize = 15,
-		Position = UDim2.fromOffset(52, 11), Size = UDim2.new(1, -370, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(52, 11), Size = UDim2.new(1, -404, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd,
 	})
 	local pageDesc = text({
 		Parent = topbar, Text = "", TextSize = 12,
-		Position = UDim2.fromOffset(52, 31), Size = UDim2.new(1, -370, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd,
+		Position = UDim2.fromOffset(52, 31), Size = UDim2.new(1, -404, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd,
 		Theme = { TextColor3 = "DimText" }, Visible = not MOBILE,
 	})
 
@@ -1322,10 +1388,15 @@ function OrcaHub:CreateWindow(opts)
 	local minBtn = iconButton("minus", UDim2.new(1, -76, 0.5, 0))
 	local maxBtn = iconButton("maximize-2", UDim2.new(1, -110, 0.5, 0))
 	local maxIcon = maxBtn:FindFirstChildOfClass("ImageLabel")
+	local bellBtn = iconButton("bell", UDim2.new(1, -144, 0.5, 0))
+	local bellDot = create("Frame", {
+		Parent = bellBtn, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -5, 0, 5), Size = UDim2.fromOffset(7, 7),
+		Visible = false, ZIndex = 2, Theme = { BackgroundColor3 = "Accent" },
+	}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 	local searchW = MOBILE and 150 or 210
 	local search = create("Frame", {
-		Parent = topbar, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -120, 0.5, 0),
+		Parent = topbar, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -154, 0.5, 0),
 		Size = UDim2.fromOffset(searchW, 32), Theme = { BackgroundColor3 = "Element" }, ClipsDescendants = true,
 	}, { corner(8) })
 	local searchStroke = stroke("Stroke")
@@ -1358,7 +1429,7 @@ function OrcaHub:CreateWindow(opts)
 	local function layoutSearch(animate)
 		local width = searchW
 		if searchCollapsed then
-			width = searchExpanded and math.max(140, content.AbsoluteSize.X / Window.Scale - 136) or 32
+			width = searchExpanded and math.max(140, content.AbsoluteSize.X / Window.Scale - 170) or 32
 		end
 		set(search, { Size = UDim2.fromOffset(width, 32) }, animate, 0.25)
 		searchBox.Visible = not searchCollapsed or searchExpanded
@@ -1828,7 +1899,12 @@ function OrcaHub:CreateWindow(opts)
 			})
 			corner(8).Parent = btn
 			padding(0, 16, 0, 16).Parent = btn
-			if primary then accentGradient(0).Parent = btn else stroke("StrokeLight").Parent = btn end
+			if primary then
+				accentGradient(0).Parent = btn
+				liftText(btn)
+			else
+				stroke("StrokeLight").Parent = btn
+			end
 			btn.MouseButton1Click:Connect(function()
 				close()
 				safeCall(b.Callback)
@@ -1986,6 +2062,7 @@ function OrcaHub:CreateWindow(opts)
 		end
 		data.__window = self.SavedLayout.__window
 		data.__favorites = self.SavedLayout.__favorites
+		data.__binds = self.SavedLayout.__binds
 		self.SavedLayout = data
 		writeJSON(self.LayoutPath, data)
 	end
@@ -1994,7 +2071,8 @@ function OrcaHub:CreateWindow(opts)
 		for _, c in ipairs(containers) do
 			c.Columns = { {}, {} }
 			for _, s in ipairs(c.Sections) do
-				table.insert(c.Columns[s.DefaultSide], s)
+				if s.Popped then s:PopIn() end
+				if not s.FullWidth then table.insert(c.Columns[s.DefaultSide], s) end
 				if s.Collapsed ~= s.DefaultCollapsed then s:SetCollapsed(s.DefaultCollapsed, true) end
 			end
 			c:_layout(true)
@@ -2024,6 +2102,8 @@ function OrcaHub:CreateWindow(opts)
 					local any = false
 					for _, el in ipairs(section.Elements) do
 						local show = q == "" or sectionMatch or string.find(el.SearchText, q, 1, true) ~= nil
+						el._searchHidden = not show
+						show = show and not el._depHidden
 						el.Row.Visible = show
 						if show and el.Type ~= "Divider" then
 							any = true
@@ -2171,6 +2251,26 @@ function OrcaHub:CreateWindow(opts)
 		end
 		if target._default ~= nil and target.Set and target.Type ~= "Keybind" then
 			table.insert(items, { Title = "Reset to default", Icon = "rotate-ccw", Callback = function() target:Set(target._default) end })
+		end
+		if target.Type == "Toggle" and target.AddKeybind then
+			table.insert(items, {
+				Title = target._bind and "Change key bind" or "Bind a key", Icon = "keyboard",
+				Callback = function()
+					local ctl = target._bind or target:AddKeybind({
+						ChangedCallback = function(k) self:_saveBind(target._key, k) end,
+					})
+					ctl:Capture()
+				end,
+			})
+			if target._bind and target._bind:Get() ~= Enum.KeyCode.Unknown then
+				table.insert(items, {
+					Title = "Remove key bind", Icon = "trash-2",
+					Callback = function()
+						target._bind:Set(Enum.KeyCode.Unknown)
+						self:_saveBind(target._key, Enum.KeyCode.Unknown)
+					end,
+				})
+			end
 		end
 		if obj._mirrorOf then
 			table.insert(items, { Title = "Go to option", Icon = "arrow-right", Callback = function() self:_jumpTo(target) end })
@@ -2335,9 +2435,17 @@ function OrcaHub:CreateWindow(opts)
 		box:CaptureFocus()
 	end
 
+	function Window:_saveBind(key, keyCode)
+		self.SavedLayout.__binds = self.SavedLayout.__binds or {}
+		self.SavedLayout.__binds[key] = (keyCode and keyCode ~= Enum.KeyCode.Unknown) and keyCode.Name or nil
+		self:SaveLayout()
+	end
+	Window._pendingDeps = {}
+
 	local function attachContext(row, obj)
 		local function hook(gui)
 			gui.InputBegan:Connect(function(input)
+				if obj.Section and obj.Section.Popped then return end
 				if input.UserInputType == Enum.UserInputType.MouseButton2 then
 					if os.clock() - (obj._menuAt or -1) < 0.1 then return end
 					obj._menuAt = os.clock()
@@ -2371,7 +2479,7 @@ function OrcaHub:CreateWindow(opts)
 	---------------------------------------------------------------- containers (a page of draggable sections)
 
 	local function Container(page, key, onBadge)
-		local C = { Key = key, Sections = {}, Columns = { {}, {} }, Page = page }
+		local C = { Key = key, Sections = {}, Columns = { {}, {} }, Full = {}, Page = page }
 		table.insert(containers, C)
 		local saved = Window.SavedLayout[key]
 
@@ -2411,12 +2519,22 @@ function OrcaHub:CreateWindow(opts)
 				end
 				lists = { merged }
 			end
-			local maxY = 0
+			local top = PAD
+			for _, s in ipairs(C.Full) do
+				if s.Frame.Visible and not s.Popped then
+					local h = s:_height()
+					s._targetX, s._targetY, s._width = PAD, top, width - PAD * 2
+					s.Frame.Size = UDim2.fromOffset(s._width, s.Frame.Size.Y.Offset)
+					set(s.Frame, { Position = UDim2.fromOffset(PAD, top) }, animate, 0.35)
+					top = top + h + GAP
+				end
+			end
+			local maxY = top
 			for ci, list in ipairs(lists) do
 				local x = PAD + (ci - 1) * (colW + GAP)
-				local y = PAD
+				local y = top
 				for _, s in ipairs(list) do
-					if s.Frame.Visible then
+					if s.Frame.Visible and not s.Popped then
 						local h = s:_height()
 						s._targetX, s._targetY, s._width = x, y, colW
 						s.Frame.Size = UDim2.fromOffset(colW, s.Frame.Size.Y.Offset)
@@ -2432,6 +2550,26 @@ function OrcaHub:CreateWindow(opts)
 				maxY = math.max(maxY, y)
 			end
 			page.CanvasSize = UDim2.fromOffset(0, math.max(0, maxY - GAP + PAD))
+		end
+
+		-- sections pop in one after another when a page is shown
+		function C:_animateIn()
+			if C._dragging then return end
+			local ordered = {}
+			for _, s in ipairs(C.Full) do table.insert(ordered, s) end
+			for i = 1, math.max(#C.Columns[1], #C.Columns[2]) do
+				for ci = 1, 2 do
+					if C.Columns[ci][i] then table.insert(ordered, C.Columns[ci][i]) end
+				end
+			end
+			for i, sec in ipairs(ordered) do
+				if not sec.Popped then
+					sec._scale.Scale = 0.94
+					task.delay((i - 1) * 0.035, function()
+						if C._dragging ~= sec then tween(sec._scale, { Scale = 1 }, 0.4, Enum.EasingStyle.Back) end
+					end)
+				end
+			end
 		end
 
 		function C:_queueLayout(animate)
@@ -2484,7 +2622,7 @@ function OrcaHub:CreateWindow(opts)
 						for _, s in ipairs(C.Columns[ci]) do
 							if s ~= section then
 								if ci == 1 then c1 = c1 + 1 end
-								if s.Frame.Visible and p.Y > s._targetY + s:_height() / 2 then count = count + 1 end
+								if s.Frame.Visible and not s.Popped and p.Y > s._targetY + s:_height() / 2 then count = count + 1 end
 							end
 						end
 					end
@@ -2495,7 +2633,7 @@ function OrcaHub:CreateWindow(opts)
 				local ci = p.X > width / 2 and 2 or 1
 				local idx = 1
 				for _, s in ipairs(C.Columns[ci]) do
-					if s ~= section and s.Frame.Visible and p.Y > s._targetY + s:_height() / 2 then idx = idx + 1 end
+					if s ~= section and s.Frame.Visible and not s.Popped and p.Y > s._targetY + s:_height() / 2 then idx = idx + 1 end
 				end
 				return ci, idx
 			end
@@ -2554,8 +2692,11 @@ function OrcaHub:CreateWindow(opts)
 				Name = so.Name or "Section",
 				Elements = {},
 				DefaultSide = (so.Side == "Right" or so.Side == 2) and 2 or 1,
+				FullWidth = so.FullWidth == true,
 				_bodyH = 0,
 			}
+			local headerH = so.Header == false and 0 or SECTION_HEADER
+			if headerH == 0 then so.Collapsed = false end
 			local defaultCollapsed = so.Collapsed
 			if defaultCollapsed == nil then defaultCollapsed = Window.SectionsCollapsed end
 			Section.DefaultCollapsed = defaultCollapsed
@@ -2563,10 +2704,11 @@ function OrcaHub:CreateWindow(opts)
 			if saved and saved.collapsed and saved.collapsed[Section.Name] ~= nil then
 				Section.Collapsed = saved.collapsed[Section.Name] == true
 			end
+			if so.Header == false then Section.Collapsed = false end
 
 			local frame = create("Frame", {
 				Parent = page, ClipsDescendants = true,
-				Size = UDim2.fromOffset(300, SECTION_HEADER), Position = UDim2.fromOffset(PAD, PAD),
+				Size = UDim2.fromOffset(300, headerH), Position = UDim2.fromOffset(PAD, PAD),
 				Theme = { BackgroundColor3 = "Section", BackgroundTransparency = "PanelTransparency" },
 			}, { corner(10) })
 			Section.Frame = frame
@@ -2576,7 +2718,7 @@ function OrcaHub:CreateWindow(opts)
 
 			local header = create("Frame", {
 				Parent = frame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, SECTION_HEADER),
-				Theme = { BackgroundColor3 = "ElementHover" },
+				Visible = headerH > 0, Theme = { BackgroundColor3 = "ElementHover" },
 			})
 			Section.HeaderFrame = header
 			local grip = Icon("grip-vertical", 14, "DimText", {
@@ -2615,14 +2757,14 @@ function OrcaHub:CreateWindow(opts)
 
 			local body = create("Frame", {
 				Parent = frame, BackgroundTransparency = 1,
-				Position = UDim2.fromOffset(0, SECTION_HEADER), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
-			}, { padding(8, 12, 12, 12) })
+				Position = UDim2.fromOffset(0, headerH), Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+			}, { padding(headerH > 0 and 8 or 12, 12, 12, 12) })
 			local list = create("UIListLayout", { Parent = body, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder })
 
 			local function isOpen() return not Section.Collapsed or Window._searching end
 
 			function Section:_height()
-				return SECTION_HEADER + (isOpen() and Section._bodyH or 0)
+				return headerH + (isOpen() and Section._bodyH or 0)
 			end
 
 			local function refreshBadge()
@@ -2641,9 +2783,74 @@ function OrcaHub:CreateWindow(opts)
 			end
 
 			list:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-				Section._bodyH = list.AbsoluteContentSize.Y / Window.Scale + 20
+				Section._bodyH = list.AbsoluteContentSize.Y / Window.Scale + (headerH > 0 and 20 or 24)
+				local animate = Section._animateNext == true
+				Section._animateNext = nil
+				Section:_resize(animate)
+				C:_queueLayout(animate)
+			end)
+
+			-- pop the section out into its own floating panel (and dock it back)
+			local popBtn = create("TextButton", {
+				Parent = header, Text = "", AutoButtonColor = false, BackgroundTransparency = 1, ZIndex = 2,
+				AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -32, 0.5, 0), Size = UDim2.fromOffset(24, 24),
+				Visible = not Section.FullWidth, Theme = { BackgroundColor3 = "Element" },
+			}, { corner(6) })
+			local popIcon = Icon("external-link", 13, "DimText", {
+				Parent = popBtn, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+				ImageTransparency = MOBILE and 0.45 or 1,
+			})
+			countBadge.Position = UDim2.new(1, -60, 0.5, 0)
+
+			function Section:PopOut()
+				if Section.Popped or Section.FullWidth then return end
+				Window:_closePopup()
+				local at = frame.AbsolutePosition - screen.AbsolutePosition
+				Section.Popped = true
+				local wrapper = create("Frame", {
+					Parent = screen, BackgroundTransparency = 1, ZIndex = 8, Position = UDim2.fromOffset(at.X, at.Y),
+					Size = UDim2.fromOffset(0, 0), AutomaticSize = Enum.AutomaticSize.XY,
+				})
+				create("UIScale", { Parent = wrapper, Scale = Window.Scale })
+				Section._wrapper = wrapper
+				Section._width = math.min(300, frame.Size.X.Offset)
+				frame.Parent = wrapper
+				frame.Position = UDim2.fromOffset(0, 0)
+				frame.ZIndex = 1
+				Section._scale.Scale = 1
+				if Section.Collapsed then Section.Collapsed = false end
+				tween(chevron, { Rotation = 0 }, 0.2)
+				headerLine.BackgroundTransparency = caps and 1 or 0
 				Section:_resize(false)
-				C:_queueLayout(false)
+				popIcon.Image = iconImage("minimize-2") or ""
+				popIcon.ImageTransparency = 0
+				C:_layout(true)
+			end
+			function Section:PopIn()
+				if not Section.Popped then return end
+				Window:_closePopup()
+				Section.Popped = false
+				frame.Parent = page
+				if Section._wrapper then Section._wrapper:Destroy() end
+				Section._wrapper = nil
+				Section._width = nil
+				popIcon.Image = iconImage("external-link") or ""
+				popIcon.ImageTransparency = MOBILE and 0.45 or 1
+				C:_layout(false)
+				Section:_resize(false)
+			end
+			popBtn.MouseButton1Click:Connect(function()
+				if Section.Popped then Section:PopIn() else Section:PopOut() end
+			end)
+
+			-- subtle lift when the mouse is over a section
+			frame.MouseEnter:Connect(function()
+				if MOBILE or C._dragging then return end
+				tween(Section._stroke, { Color = T().StrokeLight }, 0.2)
+			end)
+			frame.MouseLeave:Connect(function()
+				if MOBILE or C._dragging then return end
+				tween(Section._stroke, { Color = T().Stroke }, 0.25)
 			end)
 
 			function Section:SetCollapsed(v, skipSave)
@@ -2665,12 +2872,14 @@ function OrcaHub:CreateWindow(opts)
 			-- the whole header toggles the section; dragging it moves the section
 			header.MouseEnter:Connect(function()
 				if MOBILE then return end
+				if not Section.Popped then tween(popIcon, { ImageTransparency = 0.2 }, 0.15) end
 				tween(header, { BackgroundTransparency = 0.6 }, 0.15)
 				tween(grip, { ImageTransparency = 0 }, 0.15)
 				tween(chevron, { ImageColor3 = T().Text }, 0.15)
 			end)
 			header.MouseLeave:Connect(function()
 				if MOBILE then return end
+				if not Section.Popped then tween(popIcon, { ImageTransparency = 1 }, 0.2) end
 				tween(header, { BackgroundTransparency = 1 }, 0.2)
 				tween(grip, { ImageTransparency = 0.6 }, 0.2)
 				tween(chevron, { ImageColor3 = T().DimText }, 0.2)
@@ -2680,6 +2889,25 @@ function OrcaHub:CreateWindow(opts)
 				if not isPress(input) or C._dragging then return end
 				local start = vec2(input.Position)
 				local touch = input.UserInputType == Enum.UserInputType.Touch
+				-- presses on the pop-out button belong to that button, not the header
+				local rel = start - popBtn.AbsolutePosition
+				if popBtn.Visible and rel.X >= 0 and rel.Y >= 0 and rel.X <= popBtn.AbsoluteSize.X and rel.Y <= popBtn.AbsoluteSize.Y then return end
+				if Section.Popped or Section.FullWidth then
+					-- a popped-out panel is dragged around the screen; a tap still opens and closes it
+					local wrapper = Section._wrapper
+					local startPos = wrapper and wrapper.Position
+					local moved = false
+					Pointer.track(input, function(pos)
+						local d = pos - start
+						if d.Magnitude > 5 then moved = true end
+						if moved and wrapper then
+							wrapper.Position = UDim2.fromOffset(startPos.X.Offset + d.X, startPos.Y.Offset + d.Y)
+						end
+					end, function()
+						if not moved and not Window._searching then Section:ToggleCollapsed() end
+					end)
+					return
+				end
 				local state = "pending"
 				local cancel
 				if touch then
@@ -2734,7 +2962,11 @@ function OrcaHub:CreateWindow(opts)
 					break
 				end
 			end
-			table.insert(col, insertAt, Section)
+			if Section.FullWidth then
+				table.insert(C.Full, Section)
+			else
+				table.insert(col, insertAt, Section)
+			end
 			table.insert(C.Sections, Section)
 			Section:_resize(false)
 			C:_queueLayout(false)
@@ -2791,13 +3023,15 @@ function OrcaHub:CreateWindow(opts)
 					local tipIcon = Icon("info", 13, "DimText", { Parent = tipBtn, Size = UDim2.fromScale(1, 1) })
 					tipBtn.MouseEnter:Connect(function()
 						tween(tipIcon, { ImageColor3 = T().Accent }, 0.15)
-						Window:_showTip(tipBtn, tooltip)
+						if not Section.Popped then Window:_showTip(tipBtn, tooltip) end
 					end)
 					tipBtn.MouseLeave:Connect(function()
 						tween(tipIcon, { ImageColor3 = T().DimText }, 0.2)
 						Window:_hideTip()
 					end)
-					tipBtn.MouseButton1Click:Connect(function() Window:_showTip(tipBtn, tooltip) end)
+					tipBtn.MouseButton1Click:Connect(function()
+						if not Section.Popped then Window:_showTip(tipBtn, tooltip) end
+					end)
 				end
 				if desc and not top then
 					text({
@@ -2873,7 +3107,7 @@ function OrcaHub:CreateWindow(opts)
 					local ok, d = pcall(function() return obj:Get() end)
 					if ok then obj._default = type(d) == "table" and table.clone(d) or d end
 				end
-				local displayOnly = { Label = true, Paragraph = true, Header = true, Progress = true, Divider = true, Value = true, Code = true, Image = true, Buttons = true }
+				local displayOnly = { Label = true, Paragraph = true, Header = true, Progress = true, Divider = true, Value = true, Code = true, Image = true, Buttons = true, Banner = true }
 				local interactive = (obj.Set ~= nil or obj.Fire ~= nil) and not displayOnly[kind]
 				if interactive and not o._mirrorOf then
 					Window.Elements[obj._key] = obj
@@ -2883,6 +3117,10 @@ function OrcaHub:CreateWindow(opts)
 					if isFav(obj._key) then Window:_queueFavourites() end
 				end
 				lastLine = nil
+				obj._dependents = {}
+				function obj:_changed()
+					for _, fn in ipairs(obj._dependents) do fn() end
+				end
 				if obj.Set and interactive then
 					local rawSet = obj.Set
 					obj.Set = function(self, ...)
@@ -2890,7 +3128,61 @@ function OrcaHub:CreateWindow(opts)
 						for _, m in ipairs(obj._mirrors) do
 							if m.Set and obj.Get then pcall(function() m:Set(obj:Get(), true) end) end
 						end
+						obj:_changed()
 					end
+				end
+
+				-- DependsOn: only show this element while another option is on (or equals DependsValue)
+				if o.DependsOn ~= nil then
+					local function attach(dep)
+						if not (dep and dep.Get and dep._dependents) then return end
+						local function update()
+							local v = dep:Get()
+							local ok
+							if o.DependsValue ~= nil then
+								if type(v) == "table" then ok = table.find(v, o.DependsValue) ~= nil else ok = v == o.DependsValue end
+							elseif type(v) == "table" then
+								ok = #v > 0
+							else
+								ok = v ~= nil and v ~= false and v ~= ""
+							end
+							obj._depHidden = not ok
+							local show = ok and not obj._searchHidden
+							if row.Visible ~= show then
+								Section._animateNext = true
+								row.Visible = show
+							end
+						end
+						table.insert(dep._dependents, update)
+						update()
+					end
+					if type(o.DependsOn) == "string" then
+						if OrcaHub.Options[o.DependsOn] then
+							attach(OrcaHub.Options[o.DependsOn])
+						else
+							Window._pendingDeps[o.DependsOn] = Window._pendingDeps[o.DependsOn] or {}
+							table.insert(Window._pendingDeps[o.DependsOn], attach)
+						end
+					else
+						attach(o.DependsOn)
+					end
+				end
+				if o.Flag and Window._pendingDeps[o.Flag] then
+					for _, attach in ipairs(Window._pendingDeps[o.Flag]) do attach(obj) end
+					Window._pendingDeps[o.Flag] = nil
+				end
+
+				-- restore a key the player bound through the option menu
+				local binds = Window.SavedLayout.__binds
+				if kind == "Toggle" and not o._mirrorOf and type(binds) == "table" and binds[obj._key] then
+					local saved = binds[obj._key]
+					task.defer(function()
+						if obj._bind or not obj.AddKeybind then return end
+						local ok, keyCode = pcall(function() return Enum.KeyCode[saved] end)
+						if ok and keyCode then
+							obj:AddKeybind({ Default = keyCode, ChangedCallback = function(k) Window:_saveBind(obj._key, k) end })
+						end
+					end)
 				end
 				local rawDestroy = obj.Destroy
 				obj.Destroy = function(self)
@@ -2919,32 +3211,44 @@ function OrcaHub:CreateWindow(opts)
 			------------------------------------------------ popups
 
 			local function popupAt(anchor, width, height)
+				local onScreen = Section.Popped == true
+				local host = onScreen and screenOverlay or overlay
+				local unit = onScreen and Window.Scale or 1 -- host pixels per design unit
 				local function place()
-					local pos = Window:_toMain(anchor.AbsolutePosition)
-					local anchorH = anchor.AbsoluteSize.Y / Window.Scale
-					local mainH = main.AbsoluteSize.Y / Window.Scale
-					local mainW = main.AbsoluteSize.X / Window.Scale
-					local y = pos.Y + anchorH + 6
+					local pos, anchorSize, hostSize
+					if onScreen then
+						pos = anchor.AbsolutePosition - screen.AbsolutePosition
+						anchorSize = anchor.AbsoluteSize
+						hostSize = screen.AbsoluteSize
+					else
+						pos = Window:_toMain(anchor.AbsolutePosition)
+						anchorSize = anchor.AbsoluteSize / Window.Scale
+						hostSize = main.AbsoluteSize / Window.Scale
+					end
+					local w, h = width * unit, height * unit
+					local y = pos.Y + anchorSize.Y + 6
 					local up = false
-					if y + height > mainH - 8 then
-						y = math.max(8, pos.Y - height - 6)
+					if y + h > hostSize.Y - 8 then
+						y = math.max(8, pos.Y - h - 6)
 						up = true
 					end
-					local x = math.clamp(pos.X + (anchor.AbsoluteSize.X / Window.Scale) - width, 8, mainW - width - 8)
-					return x, y, up
+					local x = math.clamp(pos.X + anchorSize.X - w, 8, math.max(8, hostSize.X - w - 8))
+					return x, y, up, h
 				end
-				local x, y, up = place()
+				local x, y, up, h = place()
 				local frame = create("Frame", {
-					Parent = overlay, ZIndex = 2, ClipsDescendants = true,
-					Position = UDim2.fromOffset(x, up and (y + height) or y), Size = UDim2.fromOffset(width, 0),
+					Parent = host, ZIndex = 2, ClipsDescendants = true,
+					Position = UDim2.fromOffset(x, up and (y + h) or y), Size = UDim2.fromOffset(width, 0),
 					Theme = { BackgroundColor3 = "Section" },
 				}, { corner(8), stroke("StrokeLight") })
+				if onScreen then create("UIScale", { Parent = frame, Scale = Window.Scale }) end
 				tween(frame, { Size = UDim2.fromOffset(width, height), Position = UDim2.fromOffset(x, y) }, 0.3)
 				local function close()
-					tween(frame, { Size = UDim2.fromOffset(width, 0), Position = UDim2.fromOffset(x, up and (y + height) or y) }, 0.2)
+					tween(frame, { Size = UDim2.fromOffset(width, 0), Position = UDim2.fromOffset(x, up and (y + h) or y) }, 0.2)
 					task.delay(0.21, function() frame:Destroy() end)
 				end
 				local function reposition()
+					if onScreen then return end
 					local pageTop = page.AbsolutePosition.Y
 					local pageBottom = pageTop + page.AbsoluteSize.Y
 					local a = anchor.AbsolutePosition.Y
@@ -2952,10 +3256,10 @@ function OrcaHub:CreateWindow(opts)
 						Window:_closePopup()
 						return
 					end
-					x, y, up = place()
+					x, y, up, h = place()
 					frame.Position = UDim2.fromOffset(x, y)
 				end
-				return frame, close, reposition
+				return frame, close, reposition, onScreen
 			end
 
 			------------------------------------------------ shared controls (rows and toggle add-ons)
@@ -2989,7 +3293,7 @@ function OrcaHub:CreateWindow(opts)
 					safeCall(o.ChangedCallback, key)
 				end
 				function ctl:Get() return key end
-				pillBtn.MouseButton1Click:Connect(function()
+				function ctl:Capture()
 					pillBtn.Text = "..."
 					tween(pillStroke, { Color = T().Accent })
 					tween(pillBtn, { TextColor3 = T().Accent })
@@ -3000,7 +3304,8 @@ function OrcaHub:CreateWindow(opts)
 						ctl:Set(k)
 						task.defer(function() Window._capturing = nil end)
 					end
-				end)
+				end
+				pillBtn.MouseButton1Click:Connect(function() ctl:Capture() end)
 				display()
 				if o.Flag then OrcaHub.Flags[o.Flag] = key end
 				return ctl, pillBtn
@@ -3031,13 +3336,14 @@ function OrcaHub:CreateWindow(opts)
 
 				swatch.MouseButton1Click:Connect(function()
 					local W, H = 230, 196
-					local frame, closeFrame, reposition = popupAt(swatch, W, H)
+					local frame, closeFrame, reposition, onScreen = popupAt(swatch, W, H)
 					Window:_openPopup({
 						Close = function()
 							listeners = {}
 							closeFrame()
 						end,
 						Reposition = reposition,
+						OnScreen = onScreen,
 					})
 
 					local sv = create("TextButton", {
@@ -3132,7 +3438,7 @@ function OrcaHub:CreateWindow(opts)
 				})
 				padding(4, 0, 4, 0).Parent = row
 				local obj = { Set = function(_, v) lbl.Text = v end }
-				return register("Label", { Name = o.Text }, row, obj)
+				return register("Label", { Name = o.Text, DependsOn = o.DependsOn, DependsValue = o.DependsValue }, row, obj)
 			end
 
 			function Section:Paragraph(o)
@@ -3153,7 +3459,7 @@ function OrcaHub:CreateWindow(opts)
 					if t then title.Text = t end
 					if c then bodyText.Text = c end
 				end
-				return register("Paragraph", { Name = (o.Title or "") .. " " .. (o.Content or "") }, row, obj)
+				return register("Paragraph", { Name = (o.Title or "") .. " " .. (o.Content or ""), DependsOn = o.DependsOn, DependsValue = o.DependsValue }, row, obj)
 			end
 
 			function Section:Divider()
@@ -3271,6 +3577,50 @@ function OrcaHub:CreateWindow(opts)
 				return register("Header", { Name = tostring(t or "") }, row, { Set = function(_, v) lbl.Text = string.upper(tostring(v)) end })
 			end
 
+			function Section:Banner(o)
+				o = o or {}
+				local row = newRow(o.Height or 76)
+				local card = create("Frame", {
+					Parent = row, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(1, 1, 1), ClipsDescendants = true,
+				}, { corner(10), accentGradient(20) })
+				-- soft decorative circles
+				for _, c in ipairs({ { 0.86, 0.1, 120 }, { 0.97, 0.9, 80 } }) do
+					create("Frame", {
+						Parent = card, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(c[1], c[2]),
+						Size = UDim2.fromOffset(c[3], c[3]), BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.9,
+					}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+				end
+				local x = 16
+				local avatar
+				if o.Avatar or o.Image then
+					avatar = create("ImageLabel", {
+						Parent = card, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 14, 0.5, 0), Size = UDim2.fromOffset(48, 48),
+						BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.8, Image = iconImage(o.Image) or tostring(o.Image or ""),
+					}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+					x = 74
+					if o.Avatar then
+						task.spawn(function()
+							local ok, img = pcall(function()
+								return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+							end)
+							if ok and avatar.Parent then avatar.Image = img end
+						end)
+					end
+				end
+				local title = text({
+					Parent = card, Text = o.Title or "", Weight = "Bold", TextSize = 16, Theme = false, TextColor3 = Color3.new(1, 1, 1),
+					Position = UDim2.new(0, x, 0.5, -20), Size = UDim2.new(1, -x - 14, 0, 20), TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+				local sub = text({
+					Parent = card, Text = o.Subtitle or "", TextSize = 12, Theme = false, TextColor3 = Color3.new(1, 1, 1), TextTransparency = 0.15,
+					Position = UDim2.new(0, x, 0.5, 2), Size = UDim2.new(1, -x - 14, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+				return register("Banner", { Name = o.Title or "" }, row, {
+					SetTitle = function(_, t) title.Text = t end,
+					SetSubtitle = function(_, t) sub.Text = t end,
+				})
+			end
+
 			function Section:Space(h)
 				return register("Divider", { Name = "" }, newRow(h or 8), {})
 			end
@@ -3316,7 +3666,7 @@ function OrcaHub:CreateWindow(opts)
 					tween(copyIcon, { ImageColor3 = ok and T().Accent or rgb(248, 113, 113) }, 0.15)
 					task.delay(0.8, function() tween(copyIcon, { ImageColor3 = T().DimText }, 0.3) end)
 				end)
-				return register("Code", { Name = o.Name or o.Text or "" }, row, { SetText = function(_, t) lbl.Text = t end })
+				return register("Code", { Name = o.Name or o.Text or "", DependsOn = o.DependsOn, DependsValue = o.DependsValue }, row, { SetText = function(_, t) lbl.Text = t end })
 			end
 
 			function Section:Image(o)
@@ -3333,7 +3683,7 @@ function OrcaHub:CreateWindow(opts)
 						Position = UDim2.fromOffset(0, h + 4), Size = UDim2.new(1, 0, 0, 14), Theme = { TextColor3 = "DimText" },
 					})
 				end
-				return register("Image", { Name = o.Caption or "" }, row, {
+				return register("Image", { Name = o.Caption or "", DependsOn = o.DependsOn, DependsValue = o.DependsValue }, row, {
 					SetImage = function(_, i) img.Image = iconImage(i) or tostring(i) end,
 				})
 			end
@@ -3752,6 +4102,7 @@ function OrcaHub:CreateWindow(opts)
 						Parent = switch, AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 3, 0.5, 0), Size = UDim2.fromOffset(16, 16),
 						ZIndex = 2, Theme = { BackgroundColor3 = "Knob" },
 					}, { corner(8) })
+					checkScale = create("UIScale", { Parent = knob })
 				end
 				local addons = create("Frame", {
 					Parent = row, BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5),
@@ -3776,6 +4127,10 @@ function OrcaHub:CreateWindow(opts)
 						set(checkScale, { Scale = state and 1 or 0.6 }, animate, 0.35, Enum.EasingStyle.Back)
 					else
 						set(knob, { Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0) }, animate, 0.4, Enum.EasingStyle.Back)
+						if animate then
+							checkScale.Scale = 0.72
+							tween(checkScale, { Scale = 1 }, 0.45, Enum.EasingStyle.Back)
+						end
 					end
 					set(title, { TextColor3 = state and T().Text or T().SubText }, animate, 0.2)
 				end
@@ -3799,6 +4154,7 @@ function OrcaHub:CreateWindow(opts)
 					end, mode == "Hold" and function() obj:Set(false) end or nil)
 					ctl.Entry.IsActive = function() return state end
 					if ko.Flag then OrcaHub.Options[ko.Flag] = ctl end
+					obj._bind = ctl
 					fitTitle()
 					return ctl
 				end
@@ -4012,6 +4368,7 @@ function OrcaHub:CreateWindow(opts)
 				local function fire(silent)
 					local v = values()
 					if o.Flag then OrcaHub.Flags[o.Flag] = v end
+					if obj._changed then obj:_changed() end
 					if not silent then safeCall(o.Callback, v) end
 				end
 
@@ -4022,7 +4379,7 @@ function OrcaHub:CreateWindow(opts)
 					local searchH = searchable and (BOX_H + 6) or 0
 					local listH = math.min(math.max(#options, 1), 6) * (ITEM_H + 2) + 8
 					local width = math.max(head.AbsoluteSize.X / Window.Scale, compact and 176 or 0)
-					local frame, closeFrame, reposition = popupAt(head, width, listH + searchH)
+					local frame, closeFrame, reposition, onScreen = popupAt(head, width, listH + searchH)
 					tween(chevron, { Rotation = 180 }, 0.25)
 					tween(headStroke, { Color = T().Accent }, 0.2)
 					Window:_openPopup({
@@ -4033,6 +4390,7 @@ function OrcaHub:CreateWindow(opts)
 							closeFrame()
 						end,
 						Reposition = reposition,
+						OnScreen = onScreen,
 					})
 
 					local filterBox
@@ -4242,6 +4600,7 @@ function OrcaHub:CreateWindow(opts)
 				TextXAlignment = Enum.TextXAlignment.Center, Theme = false, TextColor3 = T().DimText,
 			})
 		end
+		local iconPop = create("UIScale", { Parent = iconInst })
 		local iconProp = iconInst:IsA("ImageLabel") and "ImageColor3" or "TextColor3"
 		local iconFade = iconInst:IsA("ImageLabel") and "ImageTransparency" or "TextTransparency"
 		local label = text({
@@ -4260,6 +4619,8 @@ function OrcaHub:CreateWindow(opts)
 		corner(8).Parent = badge
 		padding(0, 5, 0, 5).Parent = badge
 		accentGradient(0).Parent = badge
+		local badgeLabel = liftText(badge)
+		badgeLabel.TextXAlignment = Enum.TextXAlignment.Center
 
 		local tabPage = create("Frame", {
 			Parent = pages, BackgroundTransparency = 1, Visible = false, Size = UDim2.fromScale(1, 1),
@@ -4293,13 +4654,13 @@ function OrcaHub:CreateWindow(opts)
 		function Tab:_setBadge(n)
 			if n == nil and customBadge then
 				badge.Visible = not Window.Compact
-				badge.Text = tostring(customBadge)
+				badgeLabel.Text = tostring(customBadge)
 				set(label, { TextTransparency = Window.Compact and 1 or 0 }, true, 0.15)
 				set(iconInst, { [iconFade] = 0 }, true, 0.15)
 				return
 			end
 			badge.Visible = n ~= nil and n > 0 and not Window.Compact
-			badge.Text = tostring(n or "")
+			badgeLabel.Text = tostring(n or "")
 			local dim = n ~= nil and n == 0
 			set(label, { TextTransparency = Window.Compact and 1 or (dim and 0.6 or 0) }, true, 0.15)
 			set(iconInst, { [iconFade] = dim and 0.6 or 0 }, true, 0.15)
@@ -4371,6 +4732,11 @@ function OrcaHub:CreateWindow(opts)
 
 			Tab:_ensureBuilt()
 			Tab:_relayout(false)
+			if prev then
+				iconPop.Scale = 0.75
+				tween(iconPop, { Scale = 1 }, 0.45, Enum.EasingStyle.Back)
+				if Tab.ActiveContainer then Tab.ActiveContainer:_animateIn() end
+			end
 			task.defer(function() Window:_moveIndicator(prev ~= nil) end)
 		end
 
@@ -4492,13 +4858,14 @@ function OrcaHub:CreateWindow(opts)
 			corner(7).Parent = subBadge
 			padding(0, 4, 0, 4).Parent = subBadge
 			accentGradient(0).Parent = subBadge
+			local subBadgeLabel = liftText(subBadge)
 
 			local top = subMode()
 			local subPage = makePage(tabPage, top)
 			subPage.Visible = false
 			local container = Container(subPage, Tab.Name .. "/" .. Sub.Name, function(n)
 				subBadge.Visible = n ~= nil and n > 0 and not pills
-				subBadge.Text = tostring(n or "")
+				subBadgeLabel.Text = tostring(n or "")
 				set(b, { TextTransparency = (n ~= nil and n == 0) and 0.6 or 0 }, true, 0.15)
 			end)
 			Sub.Container = container
@@ -4561,6 +4928,7 @@ function OrcaHub:CreateWindow(opts)
 				subPage.Position = UDim2.fromOffset(0, y + 10)
 				tween(subPage, { Position = UDim2.fromOffset(0, y) }, 0.35)
 				container:_layout(false)
+				if Window.CurrentTab == Tab then container:_animateIn() end
 				task.defer(function() movePill(true) end)
 			end
 			b.MouseButton1Click:Connect(function() Sub:Select() end)
@@ -4797,6 +5165,157 @@ function OrcaHub:CreateWindow(opts)
 		refresh()
 		Window.KeybindListObject = panel
 		return panel
+	end
+
+	---------------------------------------------------------------- notification history
+
+	local unread = 0
+	function Window:_onNotify()
+		unread = unread + 1
+		bellDot.Visible = true
+	end
+	local function ago(t)
+		local d = os.time() - t
+		if d < 60 then return "now" end
+		if d < 3600 then return math.floor(d / 60) .. "m" end
+		return math.floor(d / 3600) .. "h"
+	end
+	function Window:OpenHistory()
+		unread = 0
+		bellDot.Visible = false
+		local history = OrcaHub.History
+		local W = 290
+		local H = 44 + math.max(1, math.min(#history, 5)) * 52 + 8
+		local pos = self:_toMain(bellBtn.AbsolutePosition)
+		local mainW = main.AbsoluteSize.X / self.Scale
+		local x = math.clamp(pos.X + 30 - W, 8, mainW - W - 8)
+		local frame = create("Frame", {
+			Parent = overlay, ZIndex = 3, ClipsDescendants = true, Position = UDim2.fromOffset(x, pos.Y + 36),
+			Size = UDim2.fromOffset(W, 0), Theme = { BackgroundColor3 = "Section" },
+		}, { corner(10), stroke("StrokeLight") })
+		tween(frame, { Size = UDim2.fromOffset(W, H) }, 0.3)
+		text({ Parent = frame, Text = "Notifications", Weight = "SemiBold", Position = UDim2.fromOffset(14, 0), Size = UDim2.new(1, -90, 0, 44) })
+		local clear = text({
+			Class = "TextButton", Parent = frame, Text = "Clear", TextSize = 12, AutoButtonColor = false, TextXAlignment = Enum.TextXAlignment.Right,
+			AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), Size = UDim2.fromOffset(60, 44),
+			Theme = { TextColor3 = "Accent" },
+		})
+		create("Frame", {
+			Parent = frame, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 43), Size = UDim2.new(1, 0, 0, 1),
+			Theme = { BackgroundColor3 = "Stroke" },
+		})
+		local listFrame = create("ScrollingFrame", {
+			Parent = frame, BackgroundTransparency = 1, BorderSizePixel = 0, Position = UDim2.fromOffset(0, 44),
+			Size = UDim2.new(1, 0, 1, -44), CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollBarThickness = 2, Theme = { ScrollBarImageColor3 = "StrokeLight" },
+		}, {
+			create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder }),
+			padding(4, 6, 4, 6),
+		})
+		if #history == 0 then
+			text({
+				Parent = listFrame, Text = "No notifications yet", TextXAlignment = Enum.TextXAlignment.Center,
+				Size = UDim2.new(1, 0, 0, 48), Theme = { TextColor3 = "DimText" },
+			})
+		end
+		for i, n in ipairs(history) do
+			local status = STATUS[n.Type] or STATUS.Info
+			local item = create("Frame", { Parent = listFrame, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), LayoutOrder = i })
+			local ic = Icon(status.Icon, 16, (not status.Color) and "Accent" or nil, { Parent = item, Position = UDim2.fromOffset(8, 10) })
+			if status.Color then ic.ImageColor3 = status.Color end
+			text({ Parent = item, Text = n.Title, Weight = "Medium", TextSize = 12, Position = UDim2.fromOffset(34, 8), Size = UDim2.new(1, -80, 0, 16), TextTruncate = Enum.TextTruncate.AtEnd })
+			text({
+				Parent = item, Text = n.Content, TextSize = 11, Position = UDim2.fromOffset(34, 25), Size = UDim2.new(1, -44, 0, 16),
+				TextTruncate = Enum.TextTruncate.AtEnd, Theme = { TextColor3 = "SubText" },
+			})
+			text({
+				Parent = item, Text = ago(n.Time), TextSize = 11, TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 8), Size = UDim2.fromOffset(36, 16),
+				Theme = { TextColor3 = "DimText" },
+			})
+		end
+		clear.MouseButton1Click:Connect(function()
+			for i = #OrcaHub.History, 1, -1 do OrcaHub.History[i] = nil end
+			self:_closePopup()
+		end)
+		self:_openPopup({ Close = function() frame:Destroy() end })
+	end
+	bellBtn.MouseButton1Click:Connect(function() Window:OpenHistory() end)
+
+	---------------------------------------------------------------- home tab
+
+	function Window:CreateHomeTab(o)
+		o = o or {}
+		local tab = self:Tab({ Name = o.Name or "Home", Icon = o.Icon or "home", Description = o.Description or "Welcome back", _order = -50 })
+
+		local executor = "Unknown executor"
+		pcall(function()
+			if identifyexecutor then executor = tostring((identifyexecutor())) end
+		end)
+		local hero = tab:Section({ Name = "Welcome", FullWidth = true, Header = false })
+		local banner = hero:Banner({
+			Title = (o.Greeting or "Welcome back, ") .. LocalPlayer.DisplayName,
+			Subtitle = o.Subtitle or executor,
+			Avatar = true,
+		})
+		task.spawn(function()
+			local ok, info = pcall(function()
+				return game:GetService("MarketplaceService"):GetProductInfo(game.PlaceId)
+			end)
+			if ok and info and info.Name and not o.Subtitle then
+				banner:SetSubtitle(info.Name .. "  |  " .. executor)
+			end
+		end)
+
+		local session = tab:Section({ Name = "Session", Icon = "clock", Side = "Left", Collapsed = false })
+		local timeRow = session:Value({ Name = "Time in session", Value = "0m 0s" })
+		local playersRow = session:Value({ Name = "Players in server", Value = tostring(#Players:GetPlayers()) })
+		local fpsRow = session:Value({ Name = "Frame rate", Value = "-" })
+		session:Value({ Name = "Version", Value = "v" .. OrcaHub.Version })
+		local started = os.time()
+		local frames, elapsed = 0, 0
+		track(RunService.Heartbeat:Connect(function(dt)
+			frames = frames + 1
+			elapsed = elapsed + dt
+			if elapsed >= 1 then
+				local d = os.time() - started
+				timeRow:SetValue(math.floor(d / 60) .. "m " .. (d % 60) .. "s")
+				playersRow:SetValue(tostring(#Players:GetPlayers()))
+				fpsRow:SetValue(math.floor(frames / elapsed + 0.5) .. " fps")
+				frames, elapsed = 0, 0
+			end
+		end))
+
+		local quick = tab:Section({ Name = "Quick Actions", Icon = "mouse-pointer-click", Side = "Right", Collapsed = false })
+		if o.Discord then
+			quick:Button({
+				Name = "Copy Discord Invite", Icon = "link", Style = "Primary",
+				Callback = function()
+					local ok = pcall(function() setclipboard(o.Discord) end)
+					OrcaHub:Notify({ Title = ok and "Invite copied" or "Discord", Content = o.Discord, Type = ok and "Success" or "Info" })
+				end,
+			})
+		end
+		quick:Buttons({
+			{ Name = "Find Option", Icon = "search", Callback = function() self:OpenPalette() end },
+			{ Name = "Notifications", Icon = "bell", Callback = function() self:OpenHistory() end },
+		})
+		for _, b in ipairs(o.Buttons or {}) do quick:Button(b) end
+		quick:Paragraph({
+			Title = "Tips",
+			Content = "Right-click (or long-press) any option to favourite it, reset it or bind a key. Drag a section header to move it, or use its pop-out button to keep it on screen.",
+		})
+
+		if o.Changelog and #o.Changelog > 0 then
+			local log = tab:Section({ Name = "What's New", Icon = "list", Side = "Left", Collapsed = false })
+			for _, entry in ipairs(o.Changelog) do
+				log:Header((entry.Version or "") .. ((entry.Date and ("  -  " .. entry.Date)) or ""))
+				for _, change in ipairs(entry.Changes or {}) do
+					log:Label("-  " .. change)
+				end
+			end
+		end
+		return tab
 	end
 
 	---------------------------------------------------------------- settings tab

@@ -16,6 +16,14 @@ local Window = OrcaHub:CreateWindow({
 	Loading = { Steps = { "Preparing interface", "Loading Grow a Garden", "Applying your settings" } },
 })
 
+Window:CreateHomeTab({
+	Discord = "discord.gg/orcahub",
+	Changelog = {
+		{ Version = "v3.1", Date = "November", Changes = { "Home tab, pop-out sections and notification history", "Options can depend on other options", "Bind a key to any toggle from its right-click menu" } },
+		{ Version = "v3.0", Date = "November", Changes = { "Background effects and one-click looks", "Sub-tabs in the sidebar", "Command palette (Ctrl+K)" } },
+	},
+})
+
 Window:Divider("Main")
 local Farming = Window:Tab({ Name = "Farming", Icon = "sprout", Description = "Automate planting, collecting and selling" })
 local Combat = Window:Tab({ Name = "Combat", Icon = "crosshair", Description = "Aim assistance" })
@@ -69,7 +77,7 @@ local Collect = Farming:Section({ Name = "Auto Collect", Icon = "leaf", Side = "
 Collect:Toggle({ Name = "Auto Collect", Flag = "AutoCollect" }):AddKeybind({ Default = Enum.KeyCode.C })
 Collect:Toggle({ Name = "Collect Aura", Flag = "CollectAura" })
 Collect:Segmented({ Name = "Collection Mode", Options = { "Instant", "Tween", "Walk" }, Default = "Instant", Flag = "CollectMode" })
-Collect:Slider({ Name = "Aura Range", Min = 5, Max = 100, Default = 25, Suffix = " studs", Flag = "AuraRange" })
+Collect:Slider({ Name = "Aura Range", Min = 5, Max = 100, Default = 25, Suffix = " studs", Flag = "AuraRange", DependsOn = "CollectAura" })
 
 local Actions = Farming:Section({ Name = "Farming Actions", Side = "Right" })
 local money = Actions:Label("Money: 20¢")
@@ -101,7 +109,8 @@ Combat:SubTab({ Name = "Weapon" }):Section({ Name = "Coming soon" }):Label("Noth
 local SA = SilentAim:Section({ Name = "Silent Aim", Side = "Left" })
 SA:Toggle({ Name = "Silent Aim", Flag = "SilentAim" }):AddKeybind({ Default = Enum.KeyCode.Q, Mode = "Toggle" })
 SA:Toggle({ Name = "Show FOV", Flag = "ShowFOV" }):AddColorpicker({ Default = Color3.fromRGB(56, 160, 255), Flag = "FOVColor" })
-SA:Slider({ Name = "FOV Size", Min = 20, Max = 500, Default = 150, Suffix = "px", Flag = "FOVSize" })
+SA:Slider({ Name = "FOV Size", Min = 20, Max = 500, Default = 150, Suffix = "px", Flag = "FOVSize", DependsOn = "ShowFOV" })
+SA:Toggle({ Name = "Fill FOV Circle", Flag = "FOVFill", DependsOn = "ShowFOV" })
 SA:Toggle({ Name = "Predict Movement", Flag = "Predict", Tooltip = "Leads the target based on its velocity." })
 
 local Checks = SilentAim:Section({ Name = "Checks", Side = "Right" })

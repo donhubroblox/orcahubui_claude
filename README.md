@@ -21,8 +21,8 @@ local OrcaHub = loadstring(game:HttpGet("https://raw.githubusercontent.com/donhu
 **Look and feel**
 - Ocean-blue gradient accent, soft shadow, Lucide icons, and seven themes (Orca, Abyss, Reef, Coral, Midnight, Sakura, Light)
 - **Window styles**: Default, Glass (see-through with the game blurred behind it), Sharp corners and Soft corners
-- **Animated background effects**: falling petals (with a blossom in the corner), snow, twinkling stars or rising bubbles, plus a soft accent glow at the top of the window
-- **Looks**: one-click presets that set theme, style and effect together (Ocean, Blossom, Night, Frost, Clean)
+- **Animated background effects**: falling petals (with a blossom in the corner), snow, twinkling stars, rising bubbles, fireflies or rain, plus a soft accent glow at the top of the window. Effects sit behind the content, so they show in the gaps and through Glass
+- **Looks**: one-click presets that set theme, style and effect together (Ocean, Blossom, Night, Frost, Forest, Storm, Clean)
 - Animations throughout: spring window open, sliding tab highlight, page fades, springy toggles, ripple buttons, sliding popups and notifications
 - Highlight on the row under the mouse, tooltips (`Tooltip = "..."`) and a "No results" state for search
 
@@ -43,10 +43,19 @@ local OrcaHub = loadstring(game:HttpGet("https://raw.githubusercontent.com/donhu
 - Bigger touch targets, and narrow screens switch to one column.
 - On narrow windows (phones in portrait) the tabs move to a **bottom navigation bar**, and search shrinks to an icon that expands when tapped.
 
+**Options that adapt**
+- **Dependent options**: add `DependsOn = "SomeFlag"` and an option only shows while that toggle is on (or, with `DependsValue`, while a dropdown has a certain value). The section resizes smoothly.
+- **Bind a key from the menu**: right-click any toggle and choose **Bind a key**. The key is remembered between runs.
+- **Pop-out sections**: the small button in a section header detaches it into its own floating panel that stays on screen even when the menu is closed. Click it again to dock it back.
+
 **Favourites**
 - Right-click (or long-press on mobile) any option, then choose **Add to favourites**. It appears in a Favourites tab at the top of the sidebar.
 - Toggles, sliders, segmented controls and buttons work straight from Favourites and stay in sync with the original. Other options get a shortcut that jumps to them.
 - The same menu has **Reset to default**. Favourites are remembered between runs.
+
+**Home tab and notifications**
+- `Window:CreateHomeTab()` adds a welcome page: a greeting banner with the player's avatar, session stats, quick actions (Discord invite, find option, notifications) and your changelog.
+- A bell in the title bar opens the **notification history**, with a dot when something new arrived.
 
 **Building blocks**
 - Tabs with **sub-tabs** (e.g. Silent Aim / Aimbot / Weapon), custom tab badges (e.g. "NEW"), and **lazily built tabs** that only create their contents when first opened
@@ -126,6 +135,8 @@ See [`Example.lua`](Example.lua) for a full demo.
 | `Window:Panel(opts)` | `Title`, `Icon`, `Width`, `Position`. Returns a panel with `:Row(name, value)`, `:Bar({ Value, Max, Color })`, `:Text(text)`, `:SetTitle`, `:SetVisible`, `:Clear`, `:Destroy` |
 | `Window:Watermark(opts)` | `Text`, `ShowFPS`, `ShowPing`, `ShowTime`, `Position` |
 | `Window:KeybindList(opts)` | Panel listing bound keys; keys attached to an active toggle are highlighted |
+| `Window:CreateHomeTab(opts)` | `Discord`, `Changelog = { { Version, Date, Changes = {...} } }`, `Buttons`, `Greeting`, `Subtitle` |
+| `Window:OpenHistory()` | Opens the notification history (also the bell button). Past notifications are in `OrcaHub.History` |
 | `Window:CreateSettingsTab(opts)` | Theme, scale, toggle key, compact sidebar, floating button, accordion, watermark, keybind list, layout reset, configs |
 | `Window:Dialog(opts)` | `Title`, `Content`, `Buttons = { { Title, Primary, Callback } }` |
 | `Window:SetVisible(bool)` / `Window:Toggle()` | |
@@ -137,7 +148,8 @@ Running the script again closes the previous window first.
 
 | Method | Options |
 | --- | --- |
-| `Tab:Section(opts)` | `Name`, `Icon`, `Side` (`"Left"`/`"Right"`), `Collapsed` |
+| `Tab:Section(opts)` | `Name`, `Icon`, `Side` (`"Left"`/`"Right"`), `Collapsed`, `FullWidth`, `Header` (false hides the header) |
+| `Section:PopOut()` / `Section:PopIn()` | Detach the section into a floating panel, or dock it back |
 | `Tab:SubTab(opts)` | `Name`. Returns a sub-tab with `:Section(opts)` and `:Select()` |
 | `Tab:Select()`, `Tab:SetBadge(text or nil)`, `Tab:SetHidden(bool)` | |
 | `Section:SetCollapsed(bool)` / `Section:ToggleCollapsed()` / `Section:SetTitle(text)` | |
@@ -146,7 +158,13 @@ Use either sections directly on a tab, or sub-tabs; don't mix them on the same t
 
 ### Elements
 
-Every element accepts `Tooltip = "..."` to show an info icon with an explanation.
+Every element accepts `Tooltip = "..."` to show an info icon with an explanation, and `DependsOn = "Flag"` (optionally with `DependsValue`) to show only while another option is on:
+
+```lua
+Section:Toggle({ Name = "Show FOV", Flag = "ShowFOV" })
+Section:Slider({ Name = "FOV Size", Min = 20, Max = 500, Default = 150, DependsOn = "ShowFOV" })
+Section:Toggle({ Name = "Head Only", DependsOn = "AimPart", DependsValue = "Head" })
+```
 
 | Method | Options | Returned object |
 | --- | --- | --- |
@@ -162,6 +180,7 @@ Every element accepts `Tooltip = "..."` to show an info icon with an explanation
 | `Section:PlayerDropdown(opts)` | Dropdown options plus `ExcludeLocal` (default true). Updates when players join or leave | Dropdown object |
 | `Section:Textbox(opts)` | Same as `Input` | |
 | `Section:Header(text)` / `Section:Space(height)` | Sub-heading, empty space | |
+| `Section:Banner(opts)` | `Title`, `Subtitle`, `Avatar` (true) or `Image`, `Height` | `:SetTitle(t)`, `:SetSubtitle(t)` |
 | `Section:Value(opts)` | `Name`, `Value` | `:SetValue(v)`, `:GetValue()` |
 | `Section:Code(text)` | Monospace block with a copy button | `:SetText(text)` |
 | `Section:Image(opts)` | `Image` (asset id or Lucide name), `Height`, `ScaleType`, `Caption` | `:SetImage(img)` |
@@ -241,6 +260,11 @@ python3 ../rbx-ui-testkit/rbxtest.py run Example.lua --lib OrcaHub.lua --fuzz --
 
 ## Versions
 
+- **3.1.0**:
+  - Dependent options, key binding from the option menu, pop-out sections, a Home tab and notification history.
+  - Fireflies and Rain effects, and Forest and Storm looks. Effects now sit behind the content instead of on top of it.
+  - Sections pop in one after another when a page opens; tab icons and toggle knobs bounce; sections lift on hover.
+  - Fixed unreadable text on gradient badges and buttons (tab badges, search counts, Confirm/Submit).
 - **3.0.0**:
   - Animated background effects (petals, snow, stars, bubbles), an accent glow, and one-click look presets.
   - Sub-tabs can nest in the sidebar or show as pill buttons.
