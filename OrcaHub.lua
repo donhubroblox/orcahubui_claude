@@ -19,7 +19,7 @@ local GuiService = Service("GuiService")
 local LocalPlayer = Players.LocalPlayer
 
 local OrcaHub = {
-	Version = "3.1.0",
+	Version = "3.2.0",
 	Flags = {},
 	Options = {},
 	Icons = {},
@@ -29,7 +29,34 @@ local OrcaHub = {
 	ThemeName = "Orca",
 	_pending = {},
 	History = {},
+	_changeListeners = {},
+	NotifyErrors = false,
 }
+
+-- listen to every option change: fn(flagOrName, value, element)
+function OrcaHub:OnChanged(fn)
+	table.insert(self._changeListeners, fn)
+	return {
+		Disconnect = function()
+			local i = table.find(self._changeListeners, fn)
+			if i then table.remove(self._changeListeners, i) end
+		end,
+	}
+end
+
+function OrcaHub:GetOption(flag)
+	return self.Options[flag]
+end
+
+function OrcaHub:SetFlag(flag, value, silent)
+	local option = self.Options[flag]
+	if option and option.Set then
+		option:Set(value, silent)
+		return true
+	end
+	self._pending[flag] = value
+	return false
+end
 
 local function rgb(r, g, b) return Color3.fromRGB(r, g, b) end
 
@@ -361,8 +388,80 @@ local function safeCall(fn, ...)
 	if type(fn) ~= "function" then return end
 	task.spawn(function(...)
 		local ok, err = pcall(fn, ...)
-		if not ok then warn("[OrcaHub] callback error: " .. tostring(err)) end
+		if not ok then
+			warn("[OrcaHub] callback error: " .. tostring(err))
+			if OrcaHub.NotifyErrors and OrcaHub.Window then
+				OrcaHub:Notify({ Title = "Script error", Content = tostring(err), Type = "Error", Duration = 6 })
+			end
+		end
 	end, ...)
+end
+
+local function copyValue(v)
+	if type(v) ~= "table" then return v end
+	local out = {}
+	for k, x in pairs(v) do out[k] = x end
+	return out
+end
+
+-- Every element callback goes through here.
+--   Callback(value..., element): the element is always the LAST argument, so
+--   element:Set(old) or element:Set(old, true) can revert the UI from inside the callback.
+--   Validate(new, old, element) runs first; returning false (and an optional reason) snaps
+--   the control back without calling the callback.
+--   Debounce = seconds waits until the value has stopped changing.
+local function emit(obj, o, ...)
+	if obj._reverting then return end
+	local args = table.pack(...)
+	local current = args[1]
+	if obj.Get then
+		local ok, v = pcall(function() return obj:Get() end)
+		if ok then current = v end
+	end
+
+	if o.Validate then
+		local ok, allowed, reason = pcall(o.Validate, current, copyValue(obj._last), obj)
+		if not ok then
+			warn("[OrcaHub] Validate error on \"" .. tostring(obj.Name) .. "\": " .. tostring(allowed))
+		elseif allowed == false then
+			if obj.Set and obj._last ~= nil then
+				obj._reverting = true
+				pcall(function() obj:Set(copyValue(obj._last), true) end)
+				obj._reverting = false
+			end
+			if reason ~= nil and OrcaHub.Window then
+				OrcaHub:Notify({ Title = obj.Name or "Not allowed", Content = tostring(reason), Type = "Warning", Duration = 3 })
+			end
+			return
+		end
+	end
+
+	local previous = obj._last
+	obj._last = copyValue(current)
+	args.n = args.n + 1
+	args[args.n] = obj
+
+	local function run()
+		if o.Callback then safeCall(o.Callback, table.unpack(args, 1, args.n)) end
+		for _, fn in ipairs(obj._listeners or {}) do safeCall(fn, current, previous, obj) end
+		for _, fn in ipairs(OrcaHub._changeListeners) do safeCall(fn, obj.Flag or obj.Name, current, obj) end
+		if OrcaHub.AutoSaveName and obj.Flag and not obj.NoSave then
+			OrcaHub._autoSaveToken = (OrcaHub._autoSaveToken or 0) + 1
+			local token = OrcaHub._autoSaveToken
+			task.delay(1, function()
+				if OrcaHub._autoSaveToken == token then OrcaHub:SaveConfig(OrcaHub.AutoSaveName) end
+			end)
+		end
+	end
+	if o.Debounce and o.Debounce > 0 then
+		obj._debounceToken = (obj._debounceToken or 0) + 1
+		local token = obj._debounceToken
+		task.delay(o.Debounce, function()
+			if obj._debounceToken == token then run() end
+		end)
+	else
+		run()
+	end
 end
 
 local function isPress(input)
@@ -934,6 +1033,8 @@ function OrcaHub:CreateWindow(opts)
 
 	if opts.Theme then self:SetTheme(opts.Theme) end
 	if opts.Folder then self.Folder = opts.Folder end
+	if opts.NotifyErrors ~= nil then self.NotifyErrors = opts.NotifyErrors end
+	if opts.AutoSave then self.AutoSaveName = type(opts.AutoSave) == "string" and opts.AutoSave or "autosave" end
 	if opts.ConfigKey then self.ConfigKey = opts.ConfigKey end
 
 	local Window = {
@@ -3117,6 +3218,21 @@ function OrcaHub:CreateWindow(opts)
 					if isFav(obj._key) then Window:_queueFavourites() end
 				end
 				lastLine = nil
+				obj._listeners = obj._listeners or {}
+				if obj._last == nil then obj._last = copyValue(obj._default) end
+				-- fn(new, old, element) after every change, alongside the main Callback
+				function obj:OnChanged(fn)
+					table.insert(obj._listeners, fn)
+					return {
+						Disconnect = function()
+							local i = table.find(obj._listeners, fn)
+							if i then table.remove(obj._listeners, i) end
+						end,
+					}
+				end
+				function obj:SetCallback(fn) o.Callback = fn end
+				function obj:GetCallback() return o.Callback end
+
 				obj._dependents = {}
 				function obj:_changed()
 					for _, fn in ipairs(obj._dependents) do fn() end
@@ -3325,7 +3441,7 @@ function OrcaHub:CreateWindow(opts)
 					swatch.BackgroundColor3 = color
 					for _, fn in ipairs(listeners) do fn() end
 					if o.Flag then OrcaHub.Flags[o.Flag] = color end
-					if not silent then safeCall(o.Callback, color) end
+					if not silent then emit(ctl, o, color) end
 				end
 				function ctl:Set(c, silent)
 					color = c
@@ -3514,7 +3630,7 @@ function OrcaHub:CreateWindow(opts)
 					value = v
 					render(true)
 					if o.Flag then OrcaHub.Flags[o.Flag] = value end
-					if not silent then safeCall(o.Callback, value) end
+					if not silent then emit(obj, o, value) end
 				end
 				function obj:Get() return value end
 				bar:GetPropertyChangedSignal("AbsoluteSize"):Connect(function() render(false) end)
@@ -3797,7 +3913,7 @@ function OrcaHub:CreateWindow(opts)
 					value = v
 					render(true)
 					if o.Flag then OrcaHub.Flags[o.Flag] = value end
-					if not silent then safeCall(o.Callback, value) end
+					if not silent then emit(obj, o, value) end
 				end
 				function obj:Get() return value end
 				table.insert(Refreshers, function() render(false) end)
@@ -3856,7 +3972,7 @@ function OrcaHub:CreateWindow(opts)
 					value = v
 					input.Text = format(v) .. suffix
 					if o.Flag then OrcaHub.Flags[o.Flag] = value end
-					if changed and not silent then safeCall(o.Callback, value) end
+					if changed and not silent then emit(obj, o, value) end
 				end
 				function obj:Get() return value end
 				minus.MouseButton1Click:Connect(function() obj:Set(value - step) end)
@@ -3932,7 +4048,7 @@ function OrcaHub:CreateWindow(opts)
 					lo, hi = a, b
 					render()
 					if o.Flag then OrcaHub.Flags[o.Flag] = { lo, hi } end
-					if changed and not silent then safeCall(o.Callback, lo, hi) end
+					if changed and not silent then emit(obj, o, lo, hi) end
 				end
 				function obj:Get() return { lo, hi } end
 				hit.InputBegan:Connect(function(input)
@@ -3980,13 +4096,13 @@ function OrcaHub:CreateWindow(opts)
 				function obj:Set(v, silent)
 					input.Text = tostring(v or "")
 					if o.Flag then OrcaHub.Flags[o.Flag] = input.Text end
-					if not silent then safeCall(o.Callback, input.Text) end
+					if not silent then emit(obj, o, input.Text) end
 				end
 				function obj:Get() return input.Text end
 				input.FocusLost:Connect(function()
 					tween(boxStroke, { Color = T().Stroke })
 					if o.Flag then OrcaHub.Flags[o.Flag] = input.Text end
-					safeCall(o.Callback, input.Text)
+					emit(obj, o, input.Text)
 				end)
 				if o.Flag then OrcaHub.Flags[o.Flag] = input.Text end
 				return register("TextArea", o, row, obj)
@@ -4049,16 +4165,16 @@ function OrcaHub:CreateWindow(opts)
 				end)
 				b.MouseButton1Up:Connect(function() tween(scale, { Scale = 1 }, 0.3, Enum.EasingStyle.Back) end)
 				local obj = {}
-				function obj:Fire() safeCall(o.Callback) end
+				function obj:Fire() emit(obj, o) end
 				b.MouseButton1Click:Connect(function()
 					if suppressed() then return end
 					if o.Confirm then
 						Window:Dialog({
 							Title = type(o.Confirm) == "string" and o.Confirm or ("Run \"" .. (o.Name or "this") .. "\"?"),
-							Buttons = { { Title = "Cancel" }, { Title = "Confirm", Primary = true, Callback = o.Callback } },
+							Buttons = { { Title = "Cancel" }, { Title = "Confirm", Primary = true, Callback = function() obj:Fire() end } },
 						})
 					else
-						safeCall(o.Callback)
+						obj:Fire()
 					end
 				end)
 				return register("Button", o, row, obj)
@@ -4140,7 +4256,7 @@ function OrcaHub:CreateWindow(opts)
 					state = v and true or false
 					render(true)
 					if o.Flag then OrcaHub.Flags[o.Flag] = state end
-					if not silent then safeCall(o.Callback, state) end
+					if not silent then emit(obj, o, state) end
 				end
 				function obj:Get() return state end
 
@@ -4150,7 +4266,7 @@ function OrcaHub:CreateWindow(opts)
 					local mode = ko.Mode or "Toggle"
 					local ctl = keybindControl(addons, ko, function()
 						if mode == "Hold" then obj:Set(true) else obj:Set(not state) end
-						safeCall(ko.Callback, state)
+						safeCall(ko.Callback, state, obj)
 					end, mode == "Hold" and function() obj:Set(false) end or nil)
 					ctl.Entry.IsActive = function() return state end
 					if ko.Flag then OrcaHub.Options[ko.Flag] = ctl end
@@ -4237,7 +4353,7 @@ function OrcaHub:CreateWindow(opts)
 					tween(fill, { Size = UDim2.fromScale(pct, 1) }, 0.12)
 					valueBox.Text = format(n) .. suffix
 					if o.Flag then OrcaHub.Flags[o.Flag] = n end
-					if changed and not silent then safeCall(o.Callback, n) end
+					if changed and not silent then emit(obj, o, n) end
 				end
 				function obj:Get() return value end
 
@@ -4253,7 +4369,7 @@ function OrcaHub:CreateWindow(opts)
 					Pointer.track(input, function(pos) update(pos.X) end, function()
 						page.ScrollingEnabled = true
 						tween(knob, { Size = UDim2.fromOffset(14, 14) }, 0.2)
-						if o.OnRelease then safeCall(o.Callback, value) end
+						if o.OnRelease then emit(obj, o, value) end
 					end)
 				end)
 				valueBox.FocusLost:Connect(function()
@@ -4299,13 +4415,13 @@ function OrcaHub:CreateWindow(opts)
 				function obj:Set(v, silent)
 					input.Text = tostring(v or "")
 					if o.Flag then OrcaHub.Flags[o.Flag] = input.Text end
-					if not silent then safeCall(o.Callback, input.Text, false) end
+					if not silent then emit(obj, o, input.Text, false) end
 				end
 				function obj:Get() return input.Text end
 				input.FocusLost:Connect(function(enter)
 					tween(boxStroke, { Color = T().Stroke })
 					if o.Flag then OrcaHub.Flags[o.Flag] = input.Text end
-					safeCall(o.Callback, input.Text, enter)
+					emit(obj, o, input.Text, enter)
 				end)
 				if o.Flag then OrcaHub.Flags[o.Flag] = input.Text end
 				return register("Input", o, row, obj)
@@ -4369,7 +4485,7 @@ function OrcaHub:CreateWindow(opts)
 					local v = values()
 					if o.Flag then OrcaHub.Flags[o.Flag] = v end
 					if obj._changed then obj:_changed() end
-					if not silent then safeCall(o.Callback, v) end
+					if not silent then emit(obj, o, v) end
 				end
 
 				local open = false
@@ -4511,7 +4627,7 @@ function OrcaHub:CreateWindow(opts)
 				local title = titleBlock(row, o.Name or "Keybind", nil, 90, nil, o.Tooltip)
 				local ctl
 				local pillBtn
-				ctl, pillBtn = keybindControl(row, o, function() safeCall(o.Callback, ctl:Get()) end)
+				ctl, pillBtn = keybindControl(row, o, function() emit(ctl, o, ctl:Get()) end)
 				pillBtn.AnchorPoint = Vector2.new(1, 0.5)
 				pillBtn.Position = UDim2.new(1, 0, 0.5, 0)
 				hoverTitle(hit, title, function() return false end)

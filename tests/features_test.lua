@@ -394,4 +394,106 @@ rbx.wait(0.5)
 expect(rbx.find("History Entry", { visible = true }) ~= nil, "notification history lists past notifications")
 Window:_closePopup()
 
+-- new in 3.2: callbacks get the element, revert from the callback, Validate, listeners
+Main:Select()
+rbx.wait(0.4)
+local CB = Main:Section({ Name = "Callbacks", Collapsed = false })
+local got = {}
+local revertToggle
+revertToggle = CB:Toggle({
+	Name = "Needs Gamepass",
+	Callback = function(v, toggle)
+		got.v, got.el = v, toggle
+		if v then
+			task.wait(0.2)
+			toggle:Set(false) -- revert the UI from inside the callback
+		end
+	end,
+})
+rbx.click(revertToggle.Row:FindFirstChildWhichIsA("TextButton"))
+rbx.wait(0.1)
+expect(got.v == true and got.el == revertToggle, "toggle callback receives (value, toggle)")
+rbx.wait(0.5)
+expect(revertToggle:Get() == false and got.v == false, "toggle:Set(false) inside the callback reverts the UI")
+
+local vetoCalls = 0
+local guarded = CB:Slider({
+	Name = "Guarded", Min = 0, Max = 100, Default = 10,
+	Validate = function(new, old, el)
+		if new > 50 then return false, "Max is 50 for free users" end
+		return true
+	end,
+	Callback = function() vetoCalls = vetoCalls + 1 end,
+})
+guarded:Set(80)
+rbx.wait(0.3)
+expect(guarded:Get() == 10 and vetoCalls == 0, "Validate returning false snaps the slider back and skips the callback")
+expect(rbx.find("Max is 50 for free users") ~= nil, "Validate's reason is shown")
+guarded:Set(40)
+rbx.wait(0.2)
+expect(guarded:Get() == 40 and vetoCalls == 1, "allowed values go through")
+
+local listenerArgs
+local conn = guarded:OnChanged(function(new, old, el) listenerArgs = { new, old, el } end)
+guarded:Set(45)
+rbx.wait(0.2)
+expect(listenerArgs and listenerArgs[1] == 45 and listenerArgs[2] == 40 and listenerArgs[3] == guarded, "OnChanged gets (new, old, element)")
+conn.Disconnect()
+listenerArgs = nil
+guarded:Set(30)
+rbx.wait(0.2)
+expect(listenerArgs == nil, "OnChanged listeners can be disconnected")
+
+local replaced = false
+guarded:SetCallback(function() replaced = true end)
+guarded:Set(20)
+rbx.wait(0.2)
+expect(replaced, "SetCallback swaps the callback")
+
+local inputArgs
+local box = CB:Input({ Name = "Cb Input", Callback = function(text, enter, el) inputArgs = { text, enter, el } end })
+box:Set("hello")
+rbx.wait(0.2)
+expect(inputArgs and inputArgs[1] == "hello" and inputArgs[2] == false and inputArgs[3] == box, "input callback keeps (text, enter) and adds the element")
+
+local rangeArgs
+local range = CB:Range({ Name = "Cb Range", Min = 0, Max = 10, Default = { 2, 8 }, Callback = function(lo, hi, el) rangeArgs = { lo, hi, el } end })
+range:Set({ 3, 7 })
+rbx.wait(0.2)
+expect(rangeArgs and rangeArgs[1] == 3 and rangeArgs[2] == 7 and rangeArgs[3] == range, "range callback gets (low, high, range)")
+
+local pressedBy
+local btn = CB:Button({ Name = "Cb Button", Callback = function(el) pressedBy = el end })
+btn:Fire()
+rbx.wait(0.2)
+expect(pressedBy == btn, "button callback receives the button")
+
+local ddArgs
+local dd = CB:Dropdown({ Name = "Cb Dropdown", Options = { "A", "B" }, Default = "A", Callback = function(v, el) ddArgs = { v, el } end })
+dd:Set("B")
+rbx.wait(0.2)
+expect(ddArgs and ddArgs[1] == "B" and ddArgs[2] == dd, "dropdown callback gets (value, dropdown)")
+
+local debounced = 0
+local deb = CB:Slider({ Name = "Debounced", Min = 0, Max = 100, Default = 0, Debounce = 0.3, Callback = function() debounced = debounced + 1 end })
+for i = 1, 5 do deb:Set(i * 10) rbx.wait(0.05) end
+rbx.wait(0.6)
+expect(debounced == 1 and deb:Get() == 50, "Debounce runs the callback once after changes stop")
+
+local globalSeen
+local gconn = OrcaHub:OnChanged(function(flag, value, el) globalSeen = { flag, value, el } end)
+local flagged = CB:Toggle({ Name = "Global Flagged", Flag = "GlobalFlagged" })
+OrcaHub:SetFlag("GlobalFlagged", true)
+rbx.wait(0.2)
+expect(globalSeen and globalSeen[1] == "GlobalFlagged" and globalSeen[2] == true and globalSeen[3] == flagged, "OrcaHub:OnChanged sees every change; SetFlag sets by flag")
+gconn.Disconnect()
+expect(OrcaHub:GetOption("GlobalFlagged") == flagged, "GetOption returns the element")
+
+OrcaHub.NotifyErrors = true
+CB:Button({ Name = "Broken", Callback = function() error("boom") end }):Fire()
+rbx.wait(0.4)
+expect(rbx.findText("boom", { exact = false }) ~= nil, "NotifyErrors shows callback errors as a notification")
+OrcaHub.NotifyErrors = false
+local errorCount = #rbx.errors
+
 rbx.expectNoErrors("feature tests ran without errors")

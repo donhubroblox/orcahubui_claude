@@ -197,6 +197,49 @@ Section:Toggle({ Name = "Head Only", DependsOn = "AimPart", DependsValue = "Head
 
 Every element also has `:SetVisible(bool)`, `:Lock(reason)`, `:Unlock()` and `:Destroy()`. Pass `Locked = "Premium"` to create it locked. Elements with a `Flag` store their value in `OrcaHub.Flags[flag]`, and configs save them.
 
+### Callbacks
+
+Every callback receives the **element as its last argument**, so you can change or revert it from inside the callback:
+
+```lua
+Section:Toggle({
+	Name = "Fly",
+	Callback = function(v, toggle)
+		if v and not hasGamepass() then
+			toggle:Set(false)        -- revert the UI (runs the callback again with false)
+			-- toggle:Set(false, true) reverts without running the callback again
+		end
+	end,
+})
+```
+
+| Element | Callback arguments |
+| --- | --- |
+| Toggle, Slider, Number, Dropdown, Segmented, Radio, TextArea, Colorpicker, Keybind | `(value, element)` |
+| Input / Textbox | `(text, enterPressed, element)` |
+| Range | `(low, high, element)` |
+| Button | `(element)` |
+| Toggle `:AddKeybind` | `(state, toggle)` |
+
+Options shared by every element:
+
+| Option | What it does |
+| --- | --- |
+| `Validate = function(new, old, element)` | Runs before the callback. Return `false, "reason"` to snap the control back to `old` and show the reason; the callback is not called |
+| `Debounce = seconds` | Runs the callback once after the value stops changing (handy for sliders) |
+
+Methods on every element: `:OnChanged(fn(new, old, element))` adds an extra listener and returns `{ Disconnect }`; `:SetCallback(fn)` / `:GetCallback()` swap the main callback.
+
+Library-wide:
+
+```lua
+OrcaHub:OnChanged(function(flag, value, element) end) -- every change, returns { Disconnect }
+OrcaHub:GetOption("Flag")                             -- the element with that flag
+OrcaHub:SetFlag("Flag", value, silent)                -- set an option by flag
+```
+
+`CreateWindow` also takes `NotifyErrors = true` (show callback errors as notifications as well as in the console) and `AutoSave = "name"` (save the config automatically a second after any flagged option changes).
+
 ### Notifications
 
 ```lua
@@ -260,6 +303,9 @@ python3 ../rbx-ui-testkit/rbxtest.py run Example.lua --lib OrcaHub.lua --fuzz --
 
 ## Versions
 
+- **3.2.0**:
+  - Callbacks receive the element as their last argument, so `toggle:Set(false)` can revert from inside the callback.
+  - `Validate` (veto a change with a reason), `Debounce`, `:OnChanged`, `:SetCallback`, `OrcaHub:OnChanged`, `GetOption` / `SetFlag`, `NotifyErrors` and `AutoSave`.
 - **3.1.0**:
   - Dependent options, key binding from the option menu, pop-out sections, a Home tab and notification history.
   - Fireflies and Rain effects, and Forest and Storm looks. Effects now sit behind the content instead of on top of it.
